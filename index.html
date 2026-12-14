@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Integrame de rezolvat</title>
 <meta name="claude:search" content="A Romanian arrow-word puzzle (integramă) you solve in the browser. Clues sit inside shaded grid cells with arrows; you click a cell, type letters, check your answers and reveal letters or words. Looks like a magazine puzzle page with a 15 by 20 grid and an image space in one corner. Also known as integrame, rebus, arrowword, Scandinavian crossword.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -79,16 +79,7 @@ aside h2{margin:0;font:800 20px/1.1 Archivo,sans-serif}
 .dlg button{background:var(--soft);color:var(--ink);margin-right:8px}
 .dlg button.go{background:var(--red);color:#fff}
 .grid canvas.ink{position:absolute;left:0;top:0;z-index:4;pointer-events:none;touch-action:pan-x pan-y pinch-zoom}
-body.pen .grid canvas.ink{pointer-events:auto;touch-action:none}
-body.pen main>section{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-body.tab.pen,body.tab.pen main{touch-action:none;overscroll-behavior:none}
-body.tab.pen aside{touch-action:pan-y}
-/* Scribble mode: one invisible text field per letter cell; iPadOS turns the pencil handwriting into a letter */
-.si{display:none}
-body.scr .si{display:block;position:absolute;width:var(--cs);height:var(--cs);border:0;margin:0;padding:0;background:transparent;color:transparent;caret-color:transparent;font-size:max(16px,calc(var(--cs)*.5));outline:none;z-index:6;-webkit-appearance:none;appearance:none;border-radius:0;text-align:center}
-body.scr main>section{touch-action:none;-webkit-user-select:none;user-select:none}
-#dbg{position:fixed;left:4px;bottom:4px;z-index:20;background:rgba(0,0,0,.8);color:#0f0;font:11px/1.3 ui-monospace,monospace;padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre;display:none}
-body.dbg #dbg{display:block}
+body.pen .grid canvas.ink{pointer-events:auto}
 body.pen .c.l.inked{align-items:flex-end;justify-content:flex-end;padding:0 2px 1px 0;font:700 calc(var(--cs)*.2)/1 Archivo,sans-serif;color:var(--dead)}
 body.pen.norec .c.l.inked{color:transparent}
 body.pen .c.l.inked.bad{color:var(--red)}
@@ -182,7 +173,7 @@ body.tab:not(.side) .img .cap{z-index:5}
     <button id="prev" aria-label="Integrama anterioară">‹</button>
     <select id="pick" aria-label="Alege integrama"></select>
     <button id="next" aria-label="Integrama următoare">›</button>
-    <label class="mode"><span class="ml">Scriu cu</span> <select id="mode" aria-label="Cum completezi"><option value="kb">⌨ tastatura</option><option value="pen">✎ creionul</option><option value="scr">✍ Scribble (iPad)</option></select></label>
+    <label class="mode"><span class="ml">Scriu cu</span> <select id="mode" aria-label="Cum completezi"><option value="kb">⌨ tastatura</option><option value="pen">✎ creionul</option></select></label>
     <label class="file" title="Încarcă integramă (.json)"><span class="fl">Încarcă integramă (.json)</span><span class="fs">Încarcă .json</span><input type="file" id="load" accept=".json,application/json"></label>
     <button id="menu" aria-label="Meniu" aria-expanded="false">☰</button>
   </div>
@@ -194,7 +185,7 @@ body.tab:not(.side) .img .cap{z-index:5}
     <div class="wrap"><div class="grid" id="grid"></div></div>
   </section>
   <aside id="aside">
-    <p class="credit" id="ver" style="margin:0 0 -8px">Versiunea 15.12 00:38</p>
+<p class="credit" id="ver" style="margin:0 0 -8px">Versiunea 15.12 00:48</p>
     <button id="closeMenu" class="closeMenu" aria-label="Închide meniul">✕</button>
     <div class="stat"><div id="pct">0%<span>completat</span></div><div id="time">0:00<span>timp</span></div></div>
     <div class="msg" id="msg"></div>
@@ -206,8 +197,6 @@ body.tab:not(.side) .img .cap{z-index:5}
       <button class="warn" id="revA">Arată soluția</button>
       <button class="warn" id="reset">Ia de la capăt</button>
     </div>
-    <label class="setting"><input type="checkbox" id="altpen"> Creion: mod alternativ (test)</label>
-    <label class="setting"><input type="checkbox" id="dbgset"> Depanare creion (arată evenimentele)</label>
     <label class="setting" id="recset"><input type="checkbox" id="showrec" checked> Arată literele recunoscute (în colț)</label>
     <label class="file alt">Încarcă integramă (.json)<input type="file" id="load2" accept=".json,application/json"></label>
     <p class="credit" id="credit"></p>
@@ -221,7 +210,6 @@ body.tab:not(.side) .img .cap{z-index:5}
 </main>
 <input id="kb" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tastatură">
 <div class="toast" id="toast" role="status"></div>
-<div id="dbg"></div>
 <div class="dlg" id="dlg"><div><p id="dq"></p><button class="go" id="dyes">Da</button><button id="dno">Nu</button></div></div>
 <script>
 {
@@ -293,8 +281,6 @@ function build(){
   }
   g.innerHTML = html;
   const cv = document.createElement('canvas'); cv.className='ink'; cv.id='ink'; g.appendChild(cv); penAttach(cv);
-  { let sh = ''; for (let r=0;r<P.H;r++) for (let c=0;c<P.W;c++) if (isL(r,c)) sh += `<input class="si" data-r="${r}" data-c="${c}" style="left:calc(var(--cs)*${c});top:calc(var(--cs)*${r})" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="Căsuța ${r+1},${c+1}">`;
-    g.insertAdjacentHTML('beforeend', sh); }
   // image placeholder overlay
   const im = []; P.grid.forEach((row,r)=>[...row].forEach((ch,c)=>{ if(ch==='@') im.push([r,c]); }));
   if (im.length){
@@ -393,24 +379,6 @@ $('kb').addEventListener('keydown', ev => {
   else return;
   ev.preventDefault();
 });
-// Scribble: letters written into a cell's text field go into the grid from that cell on
-$('grid').addEventListener('input', ev => {
-  const t = ev.target; if (!t.classList || !t.classList.contains('si')) return;
-  const v = [...norm(t.value)].filter(ch => /[A-Z]/.test(ch)); t.value = '';
-  dbg('scribble "' + v.join('') + '" @' + t.dataset.r + ',' + t.dataset.c);
-  if (!v.length) return;
-  const r = +t.dataset.r, c = +t.dataset.c;
-  if (!(sel && sel[0]===r && sel[1]===c)){ sel = [r,c]; if (!wordAt(r,c,dir)) dir = dir==='A'?'D':'A'; }
-  for (const ch of v) type(ch);
-  const n = sel && document.querySelector(`.si[data-r="${sel[0]}"][data-c="${sel[1]}"]`); if (n && n !== t) n.focus({preventScroll:true});
-});
-$('grid').addEventListener('click', ev => { const t = ev.target; if (t.classList && t.classList.contains('si')) gridTap($('x'+t.dataset.r+'_'+t.dataset.c)); });
-// a finger on a Scribble field selects the cell without opening the keyboard
-$('grid').addEventListener('touchstart', ev => {
-  const t = ev.target; if (mode !== 'scr' || !t.classList || !t.classList.contains('si')) return;
-  const ch = ev.changedTouches[0]; if (ch && ch.touchType === 'stylus') return;
-  ev.preventDefault(); gridTap($('x'+t.dataset.r+'_'+t.dataset.c));
-}, {passive:false});
 $('kb').addEventListener('input', ev => { const v = norm($('kb').value); $('kb').value=''; for (const ch of v) if (/[A-Z]/.test(ch)) type(ch); });
 function doCheck(){
   if (mode==='pen') lenient();
@@ -460,25 +428,6 @@ const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PORTABLE = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh|iPad/.test(navigator.userAgent));
 document.body.classList.toggle('tab', PORTABLE);
 // tablets: the definition bar (clue, length, pen tools) lives in the ☰ menu, not above the grid
-// pen mode on tablets: a palm anywhere outside the menu must not start a page scroll/zoom gesture,
-// otherwise iPadOS hands the pencil to that gesture and the stroke never reaches the grid
-// experiment (menu): ALTPEN = no blocking touch listeners at all, pencil via pointer events only
-const ALTPEN = !!store.get('integrame:altpen');
-if (!ALTPEN) document.addEventListener('touchstart', ev => { if (mode === 'pen' && PORTABLE && !ev.target.closest('aside, .dlg, button, select, input, label')) ev.preventDefault(); }, {passive:false, capture:true});
-if (!ALTPEN) document.addEventListener('touchmove', ev => { if (mode === 'pen' && PORTABLE && !ev.target.closest('aside')) ev.preventDefault(); }, {passive:false, capture:true});
-if (!ALTPEN) ['gesturestart','gesturechange'].forEach(t => document.addEventListener(t, ev => { if (mode === 'pen') ev.preventDefault(); }, {passive:false}));
-// on-screen event log (menu: "Depanare creion")
-const dbgLines = [];
-function dbg(s){ if (!document.body.classList.contains('dbg')) return; dbgLines.push(s); if (dbgLines.length > 14) dbgLines.shift(); $('dbg').textContent = dbgLines.join('\n'); }
-['touchstart','touchmove','touchend','touchcancel'].forEach(t => document.addEventListener(t, ev => {
-  if (t === 'touchmove' && Math.random() < 0.85) return;
-  dbg(`${t} ${[...ev.changedTouches].map(x => (x.touchType||'?')+'#'+x.identifier).join(',')} all=${ev.touches.length} on=${ev.target.id||ev.target.className||ev.target.tagName} c=${ev.cancelable?1:0}`);
-}, {capture:true, passive:true}));
-['pointerdown','pointerup','pointercancel'].forEach(t => document.addEventListener(t, ev => dbg(`${t} ${ev.pointerType}#${ev.pointerId} on=${ev.target.id||ev.target.tagName}`), {capture:true, passive:true}));
-$('dbgset').checked = !!store.get('integrame:dbg'); document.body.classList.toggle('dbg', $('dbgset').checked);
-$('dbgset').onchange = ev => { store.set('integrame:dbg', ev.target.checked); document.body.classList.toggle('dbg', ev.target.checked); };
-$('altpen').checked = ALTPEN; $('altpen').onchange = ev => { store.set('integrame:altpen', ev.target.checked); location.reload(); };
-dbg('mod creion: ' + (ALTPEN ? 'alternativ' : 'normal'));
 if (PORTABLE) $('closeMenu').after(document.querySelector('header .tools'), document.querySelector('.bar'));
 if (PORTABLE && (navigator.standalone || matchMedia('(display-mode: standalone)').matches)) document.body.classList.add('app');
 if (window.visualViewport) visualViewport.addEventListener('resize', () => fit());
@@ -514,7 +463,7 @@ function fit(){
   const dpr = window.devicePixelRatio || 1;
   cv.style.width = P.W*cs + 'px'; cv.style.height = P.H*cs + 'px';
   cv.width = Math.round(P.W*cs*dpr); cv.height = Math.round(P.H*cs*dpr);
-  drawInk();
+  drawInk(); reportPenArea();
 }
 function sideLayout(on){
   if (document.body.classList.contains('side') === on) return;
@@ -637,25 +586,34 @@ function gridTap(target){
 }
 function tapAt(cx, cy){ const el = document.elementsFromPoint(cx, cy).find(e => e.id !== 'ink' && e.closest && e.closest('#grid')); if (el) gridTap(el); }
 function penAttach(cv){
-  // Apple Pencil on iPad: read it from touch events (touchType 'stylus'). They keep flowing even when a palm
-  // resting on the screen makes Safari cancel the pencil's pointer events. Other pens/mice use pointer events.
-  let touch = null, penAt = 0, stylusSeen = false;
-  const begin = (id, x, y) => {
-    touch = null; penAt = Date.now();
+  cv.addEventListener('touchstart', ev => { for (const t of ev.touches) if (t.touchType === 'stylus'){ ev.preventDefault(); return; } }, {passive:false});
+  cv.addEventListener('touchmove', ev => { if (cur) ev.preventDefault(); }, {passive:false});
+  let touch = null;
+  // inside the iPad app the pencil comes only through window.nativePen; WebKit's own pen events are ignored
+  const inApp = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.integrame);
+  const down = ev => {
+    if (mode !== 'pen') return;
+    if (inApp && ev.pointerType === 'pen' && !ev.native) return;
+    if (ev.pointerType === 'touch'){ touch = {x: ev.clientX, y: ev.clientY, id: ev.pointerId}; return; }
+    ev.preventDefault();
+    if (!ev.native) cv.setPointerCapture(ev.pointerId);
     const b = cv.getBoundingClientRect(), cs = csz();
-    cur = {id, b, cs, cx: x, cy: y, pts: [[(x-b.left)/cs, (y-b.top)/cs]]};
+    cur = {id: ev.pointerId, b, cs, cx: ev.clientX, cy: ev.clientY, pts: [[(ev.clientX-b.left)/cs, (ev.clientY-b.top)/cs]]};
   };
-  const move = (id, list) => {
-    if (!cur || cur.id !== id) return;
-    for (const [x, y] of list){
-      const p = [(x-cur.b.left)/cur.cs, (y-cur.b.top)/cur.cs], q = cur.pts[cur.pts.length-1];
+  cv.addEventListener('pointerdown', down);
+  const pmove = ev => {
+    if (!cur || ev.pointerId !== cur.id) return;
+    const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [ev];
+    for (const e of (evs.length ? evs : [ev])){
+      const p = [(e.clientX-cur.b.left)/cur.cs, (e.clientY-cur.b.top)/cur.cs], q = cur.pts[cur.pts.length-1];
       if (Math.hypot(p[0]-q[0], p[1]-q[1]) > 0.02) cur.pts.push(p);
     }
     drawInk();
   };
-  const finish = id => {
-    if (!cur || cur.id !== id) return;
-    penAt = Date.now();
+  cv.addEventListener('pointermove', pmove);
+  const end = ev => {
+    if (touch && ev.pointerId === touch.id){ if (ev.type==='pointerup' && Math.hypot(ev.clientX-touch.x, ev.clientY-touch.y) < 12) tapAt(ev.clientX, ev.clientY); touch = null; return; }
+    if (!cur || ev.pointerId !== cur.id) return;
     const st = cur; cur = null;
     let L = 0; for (let i=1;i<st.pts.length;i++) L += Math.hypot(st.pts[i][0]-st.pts[i-1][0], st.pts[i][1]-st.pts[i-1][1]);
     if (L < 0.12){ drawInk(); tapAt(st.cx, st.cy); return; }
@@ -678,42 +636,25 @@ function penAttach(cv){
     if (!(sel && sel[0]===r && sel[1]===c)){ sel=[r,c]; if (!wordAt(r,c,dir)) dir = dir==='A'?'D':'A'; }
     drawInk(); paint(); schedule(k); save();
   };
-  const sty = ev => [...ev.changedTouches].filter(t => t.touchType === 'stylus');
-  if (!ALTPEN) cv.addEventListener('touchstart', ev => {
-    if (mode !== 'pen') return;
-    ev.preventDefault();
-    for (const t of sty(ev)){ stylusSeen = true; begin('t'+t.identifier, t.clientX, t.clientY); }
-  }, {passive:false});
-  if (!ALTPEN) cv.addEventListener('touchmove', ev => {
-    if (mode !== 'pen' && !cur) return;
-    ev.preventDefault();
-    for (const t of sty(ev)) move('t'+t.identifier, [[t.clientX, t.clientY]]);
-  }, {passive:false});
-  const tend = ev => { for (const t of sty(ev)) finish('t'+t.identifier); };
-  if (!ALTPEN){ cv.addEventListener('touchend', tend); cv.addEventListener('touchcancel', tend); }
-  cv.addEventListener('pointerdown', ev => {
-    if (mode !== 'pen') return;
-    if (ev.pointerType === 'touch'){ if (!cur) touch = {x: ev.clientX, y: ev.clientY, id: ev.pointerId, t: Date.now()}; return; }
-    ev.preventDefault();
-    if (ev.pointerType === 'pen' && stylusSeen) return;
-    try { cv.setPointerCapture(ev.pointerId); } catch(e){}
-    begin('p'+ev.pointerId, ev.clientX, ev.clientY);
-  });
-  cv.addEventListener('pointermove', ev => {
-    if (!cur || cur.id !== 'p'+ev.pointerId) return;
-    const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
-    move(cur.id, (evs.length ? evs : [ev]).map(e => [e.clientX, e.clientY]));
-  });
-  const pend = ev => {
-    if (touch && ev.pointerId === touch.id){
-      // a quick finger tap selects a cell; a resting palm (long touch, or while/just after writing) does nothing
-      if (ev.type==='pointerup' && !cur && Date.now()-touch.t < 350 && Date.now()-penAt > 800 && Math.hypot(ev.clientX-touch.x, ev.clientY-touch.y) < 12) tapAt(ev.clientX, ev.clientY);
-      touch = null; return;
-    }
-    finish('p'+ev.pointerId);
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  // Integrame iPad app: the app reads the Apple Pencil natively (Safari drops it while a palm rests on the glass)
+  // and passes each stroke here as page coordinates: phase 'down' | 'move' | 'up' | 'cancel', pts [[x, y], ...]
+  window.nativePen = (phase, pts) => {
+    const fake = ([x, y]) => ({native: true, pointerType: 'pen', pointerId: 'native', clientX: x, clientY: y, type: phase === 'cancel' ? 'pointercancel' : 'pointerup', preventDefault(){}});
+    if (phase === 'down') down(fake(pts[0]));
+    else if (phase === 'move') pmove(Object.assign(fake(pts[pts.length-1]), {getCoalescedEvents: () => pts.map(fake)}));
+    else end(fake(pts[pts.length-1]));
   };
-  cv.addEventListener('pointerup', pend); cv.addEventListener('pointercancel', pend);
 }
+// tell the iPad app where pencil strokes belong: the grid in pen mode with the menu closed, minus the picture
+function reportPenArea(){
+  const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.integrame; if (!h) return;
+  const cv = $('ink'), on = cv && mode === 'pen' && !document.body.classList.contains('menu');
+  const rect = el => { const b = el.getBoundingClientRect(); return {x: b.left, y: b.top, w: b.width, h: b.height}; };
+  const img = document.querySelector('#grid .img');
+  h.postMessage(on ? {area: rect(cv), holes: img ? [rect(img)] : []} : {area: null, holes: []});
+}
+new MutationObserver(() => reportPenArea()).observe(document.body, {attributes: true, attributeFilter: ['class']});
 $('undo').onclick = () => {
   while (undoStack.length){ const k = undoStack.pop(); if (!ink[k]) continue;
     ink[k].pop(); const [r,c] = k.split(',').map(Number);
@@ -722,10 +663,9 @@ $('undo').onclick = () => {
 };
 $('eraser').onclick = () => { eraser = !eraser; $('eraser').setAttribute('aria-pressed', eraser); };
 function setMode(m){
-  mode = m === 'pen' || m === 'scr' ? m : 'kb'; $('mode').value = mode; store.set('integrame:mode', mode);
-  document.body.classList.toggle('pen', mode === 'pen'); document.body.classList.toggle('scr', mode === 'scr');
-  if (mode !== 'scr' && document.activeElement && document.activeElement.classList.contains('si')) document.activeElement.blur(); $('recset').style.display = mode==='pen' ? '' : 'none';
-  if (mode !== 'kb') $('kb').blur(); else kbFocus();
+  mode = m === 'pen' ? 'pen' : 'kb'; $('mode').value = mode; store.set('integrame:mode', mode);
+  document.body.classList.toggle('pen', mode === 'pen'); $('recset').style.display = mode==='pen' ? '' : 'none';
+  if (mode === 'pen') $('kb').blur(); else kbFocus();
   fit();
 }
 $('mode').onchange = ev => setMode(ev.target.value);
