@@ -51,6 +51,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         pencil.delegate = self
         pencil.onStroke = { [weak self] phase, points in self?.send(phase, points) }
         web.addGestureRecognizer(pencil)
+        plog("app started, pencil recognizer attached")
 
         web.load(URLRequest(url: Self.home, cachePolicy: .reloadRevalidatingCacheData))
     }
@@ -73,7 +74,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             "return JSON.stringify({fn:r,x:p[0],y:p[1],w:innerWidth,el:e?(e.id||e.className||e.tagName):null," +
             "mode:(document.getElementById('mode')||{}).value,inked:document.querySelectorAll('.c.l.inked').length});})()"
         web.evaluateJavaScript(probe) { result, error in
-            print("[pencil] \(phase) ->", result ?? "nil", error.map { "error: \($0)" } ?? "")
+            plog("\(phase) -> \(result ?? "nil") \(error.map { "error: \($0)" } ?? "")")
         }
     }
 
@@ -108,7 +109,7 @@ final class PencilRecognizer: UIGestureRecognizer {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        print("[pencil] touchesBegan", touches.map { $0.type.rawValue }, "tracked:", tracked != nil)
+        plog("touchesBegan types=\(touches.map { $0.type.rawValue }) tracked=\(tracked != nil)")
         for t in touches {
             if tracked == nil {
                 tracked = t
@@ -134,7 +135,7 @@ final class PencilRecognizer: UIGestureRecognizer {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        print("[pencil] touchesCancelled")
+        plog("touchesCancelled")
         guard let t = tracked, touches.contains(t) else { return }
         onStroke("cancel", [t.preciseLocation(in: view)])
         tracked = nil
@@ -149,6 +150,9 @@ final class PencilRecognizer: UIGestureRecognizer {
         tracked = nil
     }
 }
+
+/// temporary diagnostics: shows up in the Mac console while testing
+func plog(_ s: String) { NSLog("[pencil] %@", s) }
 
 /// WKUserContentController keeps its handlers alive; this avoids a retain cycle with the controller.
 final class WeakHandler: NSObject, WKScriptMessageHandler {
