@@ -127,8 +127,26 @@ body.tab aside .bar .pentools{margin-left:0;width:100%}
 body.tab aside .bar .pentools button{flex:1}
 body.tab #check2{display:none}
 /* iPad home-screen app: keep the header clear of the blurred status-bar strip */
-body.tab header{padding-top:46px}
-body.tab.side aside{padding-top:40px}
+body.tab header{display:none}
+body.tab{--top:0px}
+body.tab.app{--top:40px}
+body.tab main{padding:var(--top) 2px 0}
+body.tab.side main{padding:var(--top) 4px 0;gap:14px}
+body.tab aside>*{flex-shrink:0}
+body.tab aside .tools{background:#111318;border-radius:10px;padding:6px;flex-wrap:wrap}
+body.tab aside .tools #pick{max-width:none;flex:1}
+body.tab aside .tools .file,body.tab aside .tools #menu{display:none}
+body.tab aside .tools .mode{flex:1 1 100%}
+body.tab aside .tools .mode select{flex:1}
+body.tab:not(.side) aside{padding-top:max(16px,var(--top))}
+body.tab.side aside{padding-top:0}
+.capmenu{display:none}
+body.tab:not(.side) .capmenu{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:0;width:calc(var(--cs)*.9);height:calc(var(--cs)*.8);padding:0;border-radius:6px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.6);color:#fff;font-size:calc(var(--cs)*.45);pointer-events:auto}
+.img .cap{display:flex;align-items:center;gap:8px}
+body.tab:not(.side) .img .cap{z-index:5}
+.img .cap .ct{flex:1 1 auto}
+.toast{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(17,19,24,.92);color:#fff;font:800 22px/1.3 Archivo,sans-serif;padding:18px 26px;border-radius:14px;z-index:10;text-align:center;display:none;max-width:90vw}
+.toast.show{display:block}
 .img .cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);color:#fff;font:700 calc(var(--cs)*.32)/1.2 Archivo,sans-serif;padding:4px 6px;z-index:1;text-align:left}
 .img .cap .tt{display:block;font:600 calc(var(--cs)*.26)/1.25 Archivo,sans-serif;margin:2px 0}
 .img .cap small{display:block;font:500 calc(var(--cs)*.2)/1.2 Archivo,sans-serif;opacity:.85}
@@ -190,6 +208,7 @@ body.tab.side aside{padding-top:40px}
   </aside>
 </main>
 <input id="kb" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tastatură">
+<div class="toast" id="toast" role="status"></div>
 <div class="dlg" id="dlg"><div><p id="dq"></p><button class="go" id="dyes">Da</button><button id="dno">Nu</button></div></div>
 <script>
 {
@@ -271,7 +290,7 @@ function build(){
     g.appendChild(d);
     const saved = store.get(key()+':img');
     if (saved) setImg(d, saved); else if (P.image) setImg(d, P.image.src);
-    if (P.theme){ const cap = document.createElement('div'); cap.className='cap'; cap.innerHTML = `Tema: ${esc(P.theme.title)}` + (P.theme.text ? `<span class="tt">${esc(P.theme.text)}</span>` : ''); d.appendChild(cap); }
+    if (P.theme || PORTABLE){ const cap = document.createElement('div'); cap.className='cap'; cap.innerHTML = '<div class="ct">' + (P.theme ? esc(P.theme.title) + (P.theme.text ? `<span class="tt">${esc(P.theme.text)}</span>` : '') : '') + '</div><button class="capmenu" aria-label="Meniu">☰</button>'; cap.querySelector('.capmenu').onclick = ev => { ev.stopPropagation(); $('menu').click(); }; d.appendChild(cap); }
     $('credit').textContent = P.image && P.image.credit ? 'Foto: ' + P.image.credit : '';
     d.querySelector('#imgf').addEventListener('change', ev => {
       const f = ev.target.files[0]; if (!f) return;
@@ -317,10 +336,20 @@ function type(ch){
   if (marks[r][c]==='rev') { next(); return; }
   fill[r][c] = ch; marks[r][c] = ''; if (ink[r+','+c]){ delete ink[r+','+c]; drawInk(); } next(); paint(); save(); checkWin();
 }
+let revealedAll = false, nextTimer = null;
+function autoNext(){
+  // finished (solved or solution shown): move on to the next unsolved puzzle after a short pause
+  const cur = +$('pick').value; let n = -1;
+  for (let k=1;k<=puzzles.length;k++){ const i=(cur+k)%puzzles.length; const st=store.get('integrame:'+puzzles[i].id); if (!(st&&st.done)){ n=i; break; } }
+  if (n<0 || n===cur) return;
+  const t = $('toast'); t.textContent = (revealedAll ? 'Soluția e afișată.' : 'Bravo! Integramă rezolvată.') + ' Urmează: ' + puzzles[n].name.replace(/\s*\(.*\)$/,'');
+  t.classList.add('show'); clearTimeout(nextTimer);
+  nextTimer = setTimeout(() => { t.classList.remove('show'); revealedAll = false; if (+$('pick').value !== cur) return; document.body.classList.remove('menu'); save(); fillPick(); start(n); }, revealedAll ? 4000 : 3000);
+}
 function checkWin(){
   for (let r=0;r<P.H;r++) for (let c=0;c<P.W;c++) if (isL(r,c) && fill[r][c]!==P.grid[r][c]) return false;
   done = true; elapsed = curElapsed() ; save(); clearInterval(timer); tick();
-  $('msg').textContent = 'Bravo! Integramă rezolvată.'; $('msg').className='msg win'; const v=$('pick').value; fillPick(); $('pick').value=v; return true;
+  $('msg').textContent = 'Bravo! Integramă rezolvată.'; $('msg').className='msg win'; const v=$('pick').value; fillPick(); $('pick').value=v; autoNext(); return true;
 }
 $('grid').addEventListener('click', ev => {
   if (ev.target.id === 'ink') return;
@@ -366,7 +395,7 @@ $('revL').onclick = () => sel && reveal([sel]);
 $('revW').onclick = () => { const w=curWord(); if (w) reveal(w.cs); };
 $('clr').onclick = () => { const w=curWord(); if (!w||done) return; for (const [r,c] of w.cs) if (marks[r][c]!=='rev'){ fill[r][c]=''; marks[r][c]=''; delete ink[r+','+c]; } drawInk(); paint(); save(); kbFocus(); };
 function ask(q, fn){ $('dq').textContent=q; $('dlg').classList.add('show'); $('dyes').onclick=()=>{ $('dlg').classList.remove('show'); fn(); }; $('dno').onclick=()=>$('dlg').classList.remove('show'); $('dyes').focus(); }
-$('revA').onclick = () => ask('Arăți toată soluția?', () => { const all=[]; for (let r=0;r<P.H;r++) for (let c=0;c<P.W;c++) if (isL(r,c)) all.push([r,c]); reveal(all); });
+$('revA').onclick = () => ask('Arăți toată soluția?', () => { const all=[]; for (let r=0;r<P.H;r++) for (let c=0;c<P.W;c++) if (isL(r,c)) all.push([r,c]); revealedAll = true; reveal(all); });
 $('reset').onclick = () => ask('Ștergi tot ce ai completat și pornești cronometrul de la zero?', () => {
   fill = P.grid.map(r=>[...r].map(()=>'')); marks = P.grid.map(r=>[...r].map(()=>'')); ink = {}; undoStack.length = 0; drawInk(); elapsed=0; done=false; t0=Date.now();
   clearInterval(timer); timer=setInterval(tick,1000); $('msg').textContent=''; save(); paint();
@@ -398,7 +427,8 @@ const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PORTABLE = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh|iPad/.test(navigator.userAgent));
 document.body.classList.toggle('tab', PORTABLE);
 // tablets: the definition bar (clue, length, pen tools) lives in the ☰ menu, not above the grid
-if (PORTABLE) $('closeMenu').after(document.querySelector('.bar'));
+if (PORTABLE) $('closeMenu').after(document.querySelector('header .tools'), document.querySelector('.bar'));
+if (PORTABLE && (navigator.standalone || matchMedia('(display-mode: standalone)').matches)) document.body.classList.add('app');
 if (window.visualViewport) visualViewport.addEventListener('resize', () => fit());
 addEventListener('orientationchange', () => setTimeout(fit, 200));
 function kbFocus(){ if (mode === 'kb') $('kb').focus({preventScroll:true}); }
@@ -410,13 +440,13 @@ function fit(){
   if (PORTABLE){
     // tablets and phones: the whole grid on screen at once, as large as it can be
     // landscape with room beside the grid: everything else moves to a side panel and the grid gets the full height
-    const csSide = Math.floor((vh - 12 - 6)/P.H);
-    const side = vw - (csSide*P.W + 6) - 36 >= 300;
+    const top = parseFloat(getComputedStyle(document.querySelector('main')).paddingTop) || 0;
+    const csSide = Math.floor((vh - top - 4 - 6)/P.H);
+    const side = vw - (csSide*P.W + 6) - 22 >= 300;
     sideLayout(side);
     if (side) cs = csSide;
     else {
-      const hh = document.querySelector('header').offsetHeight, bh = 0;
-      cs = Math.floor(Math.min((vw - 16 - 6)/P.W, (vh - hh - bh - 14 - 6)/P.H));
+            cs = Math.floor(Math.min((vw - 4 - 6)/P.W, (vh - top - 4 - 6)/P.H));
     }
     cs = Math.max(16, cs);
   } else {
@@ -437,6 +467,7 @@ function fit(){
 function sideLayout(on){
   if (document.body.classList.contains('side') === on) return;
   document.body.classList.toggle('side', on);
+  if (PORTABLE) return;
   const bar = document.querySelector('.bar'), tools = document.querySelector('header .tools, aside .tools');
   if (on){ const a = $('aside'); a.prepend(bar); a.prepend(tools); }
   else { document.querySelector('header').appendChild(tools); if (PORTABLE) $('closeMenu').after(bar); else document.querySelector('main section').prepend(bar); }
