@@ -10,17 +10,39 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        window = UIWindow(frame: UIScreen.main.bounds)
-        window?.rootViewController = WebViewController()
-        window?.makeKeyAndVisible()
+        let w = PencilWindow(frame: UIScreen.main.bounds)
+        let vc = WebViewController()
+        w.rootViewController = vc
+        w.onPencil = { [weak vc] phase, touch, event in vc?.pencil(phase, touch, event) }
+        w.makeKeyAndVisible()
+        window = w
         return true
     }
 }
 
-final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, UIGestureRecognizerDelegate {
+/// Sees every touch before any view or gesture recognizer does, so WebKit cannot swallow the pencil.
+/// Everything is still passed on unchanged; the page ignores WebKit's own pen events inside the app.
+final class PencilWindow: UIWindow {
+    var onPencil: (UITouch.Phase, UITouch, UIEvent) -> Void = { _, _, _ in }
+
+    override func sendEvent(_ event: UIEvent) {
+        if event.type == .touches, let touches = event.allTouches {
+            for t in touches where t.phase == .began { plog("touch began type=\(t.type.rawValue)") }
+            for t in touches where t.type == .pencil {
+                switch t.phase {
+                case .began, .moved, .ended, .cancelled: onPencil(t.phase, t, event)
+                default: break
+                }
+            }
+        }
+        super.sendEvent(event)
+    }
+}
+
+final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
     private static let home = URL(string: "https://mihaistancu.github.io/integrame/")!
     private var web: WKWebView!
-    private let pencil = PencilRecognizer()
+    private var tracked: UITouch?
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -48,10 +70,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             web.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
         ])
 
-        pencil.delegate = self
-        pencil.onStroke = { [weak self] phase, points in self?.send(phase, points) }
-        web.addGestureRecognizer(pencil)
-        plog("app started, pencil recognizer attached")
+        plog("app started")
 
         web.load(URLRequest(url: Self.home, cachePolicy: .reloadRevalidatingCacheData))
     }
@@ -78,76 +97,30 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         }
     }
 
-    // the pencil recognizer works next to WebKit's own recognizers
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    // one Apple Pencil touch at a time, in web view coordinates, coalesced points included
+    func pencil(_ phase: UITouch.Phase, _ t: UITouch, _ event: UIEvent) {
+        switch phase {
+        case .began:
+            plog("pencil began")
+            guard tracked == nil else { return }
+            tracked = t
+            send("down", [t.preciseLocation(in: web)])
+        case .moved:
+            guard t === tracked else { return }
+            send("move", (event.coalescedTouches(for: t) ?? [t]).map { $0.preciseLocation(in: web) })
+        case .ended, .cancelled:
+            guard t === tracked else { return }
+            tracked = nil
+            send(phase == .ended ? "up" : "cancel", [t.preciseLocation(in: web)])
+        default: break
+        }
+    }
 
     // reload if the page could not load (no network on launch)
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             self?.web.load(URLRequest(url: Self.home, cachePolicy: .returnCacheDataElseLoad))
         }
-    }
-}
-
-/// Tracks one Apple Pencil touch at a time. Fingers and palms never reach it
-/// (allowedTouchTypes = pencil), and WebKit's own recognizers can neither stop it nor be stopped by it.
-final class PencilRecognizer: UIGestureRecognizer {
-    var onStroke: (String, [CGPoint]) -> Void = { _, _ in }
-    private var tracked: UITouch?
-
-    init() {
-        super.init(target: nil, action: nil)
-        allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
-        cancelsTouchesInView = false
-        delaysTouchesBegan = false
-        delaysTouchesEnded = false
-    }
-
-    private func points(_ t: UITouch, _ event: UIEvent) -> [CGPoint] {
-        let all = event.coalescedTouches(for: t) ?? [t]
-        return all.map { $0.preciseLocation(in: view) }
-    }
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        plog("touchesBegan types=\(touches.map { $0.type.rawValue }) tracked=\(tracked != nil)")
-        for t in touches {
-            if tracked == nil {
-                tracked = t
-                onStroke("down", [t.preciseLocation(in: view)])
-                state = .began
-            } else {
-                ignore(t, for: event)
-            }
-        }
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let t = tracked, touches.contains(t) else { return }
-        onStroke("move", points(t, event))
-        state = .changed
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let t = tracked, touches.contains(t) else { return }
-        onStroke("up", [t.preciseLocation(in: view)])
-        tracked = nil
-        state = .ended
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        plog("touchesCancelled")
-        guard let t = tracked, touches.contains(t) else { return }
-        onStroke("cancel", [t.preciseLocation(in: view)])
-        tracked = nil
-        state = .cancelled
-    }
-
-    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-
-    override func reset() {
-        super.reset()
-        tracked = nil
     }
 }
 
