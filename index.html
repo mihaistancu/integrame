@@ -133,6 +133,8 @@ body.tab.side aside{padding-top:40px}
 .img .cap .tt{display:block;font:600 calc(var(--cs)*.26)/1.25 Archivo,sans-serif;margin:2px 0}
 .img .cap small{display:block;font:500 calc(var(--cs)*.2)/1.2 Archivo,sans-serif;opacity:.85}
 .img.has label{display:none}
+.img.has{border:0;padding:0}
+.credit{font-size:12px;color:var(--dead);margin:0}
 @media(prefers-reduced-motion:no-preference){.c.l{transition:background .12s}}
 </style>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -178,6 +180,7 @@ body.tab.side aside{padding-top:40px}
     </div>
     <label class="setting" id="recset"><input type="checkbox" id="showrec" checked> Arată literele recunoscute (în colț)</label>
     <label class="file alt">Încarcă integramă (.json)<input type="file" id="load2" accept=".json,application/json"></label>
+    <p class="credit" id="credit"></p>
     <div class="help">
       <p>Apasă pe o căsuță și scrie. Apasă din nou pe aceeași căsuță sau pe Spațiu ca să schimbi direcția.</p>
       <p>Săgețile mută cursorul. Spațiu schimbă orientarea și rămâne pe aceeași căsuță, cu aceeași literă. Backspace șterge. Diacriticele se scriu fără semne (Ș devine S).</p>
@@ -268,7 +271,8 @@ function build(){
     g.appendChild(d);
     const saved = store.get(key()+':img');
     if (saved) setImg(d, saved); else if (P.image) setImg(d, P.image.src);
-    if (P.theme){ const cap = document.createElement('div'); cap.className='cap'; cap.innerHTML = `Tema: ${esc(P.theme.title)}` + (P.theme.text ? `<span class="tt">${esc(P.theme.text)}</span>` : '') + (P.image && P.image.credit ? `<small>Foto: ${esc(P.image.credit)}</small>` : ''); d.appendChild(cap); }
+    if (P.theme){ const cap = document.createElement('div'); cap.className='cap'; cap.innerHTML = `Tema: ${esc(P.theme.title)}` + (P.theme.text ? `<span class="tt">${esc(P.theme.text)}</span>` : ''); d.appendChild(cap); }
+    $('credit').textContent = P.image && P.image.credit ? 'Foto: ' + P.image.credit : '';
     d.querySelector('#imgf').addEventListener('change', ev => {
       const f = ev.target.files[0]; if (!f) return;
       const rd = new FileReader(); rd.onload = () => { setImg(d, rd.result); store.set(key()+':img', rd.result); }; rd.readAsDataURL(f);
