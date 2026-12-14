@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Integrame de rezolvat</title>
+<meta name="claude:search" content="A Romanian arrow-word puzzle (integramă) you solve in the browser. Clues sit inside shaded grid cells with arrows; you click a cell, type letters, check your answers and reveal letters or words. Looks like a magazine puzzle page with a 15 by 20 grid and an image space in one corner. Also known as integrame, rebus, arrowword, Scandinavian crossword.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Archivo:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#111318,#eef0f3);--line:light-dark(#111318,#8a919c);--clue:light-dark(#d9e7f7,#22344a);--clueink:light-dark(#0f2740,#d6e6f8);--dead:light-dark(#8e99a8,#3a414b);--red:#d7262e;--hl:light-dark(#fff1b8,#4a4220);--cur:light-dark(#ffd23f,#8a7314);--bad:light-dark(#ffd0d2,#5a1f24);--good:light-dark(#1f7a44,#6fd39a);--soft:light-dark(#f2f4f7,#1b1f24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--red);color:#fff;padding:14px max(16px,4vw);display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+h1{margin:0;font:800 clamp(28px,4vw,40px)/1.05 Archivo,sans-serif}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,button,.file{font:600 16px Archivo,sans-serif;min-height:44px;border-radius:8px;border:2px solid transparent;padding:0 14px;cursor:pointer}
+select{background:#fff;color:#111}
+header button,.file{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.5);display:inline-flex;align-items:center}
+button:focus-visible,select:focus-visible,.file:focus-within{outline:3px solid var(--cur);outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+main{max-width:1240px;margin:0 auto;padding:16px max(16px,3vw) 40px;display:grid;grid-template-columns:minmax(0,auto) minmax(0,300px);gap:24px;justify-content:center}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}}
+.bar{position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0 10px;display:flex;gap:10px;align-items:center;min-height:64px}
+.bar .dir{flex:none;background:var(--red);color:#fff;font-weight:800;border-radius:6px;padding:4px 8px;font-size:14px}
+.bar .txt{font:600 clamp(18px,2.4vw,24px)/1.2 'Barlow Condensed',sans-serif}
+.bar .len{color:var(--dead);font-size:14px;flex:none}
+.bar .txt{flex:1 1 auto}
+.wrap{overflow-x:auto;padding-bottom:6px}
+.grid{--cs:40px;display:grid;grid-template-columns:repeat(var(--W),var(--cs));grid-auto-rows:var(--cs);border:3px solid var(--line);width:max-content;position:relative;user-select:none}
+.c{position:relative;border:1px solid var(--line);margin:0 -1px -1px 0;background:var(--bg)}
+.c.k{background:var(--clue);color:var(--clueink);display:flex;flex-direction:column;cursor:pointer}
+.c.k.dead{background:var(--dead)}
+.c.k .q{flex:1 1 auto;position:relative;display:flex;align-items:center;justify-content:center;text-align:center;font:500 calc(var(--cs)*.185)/1.02 'Barlow Condensed',sans-serif;padding:1px 1px;letter-spacing:-.01em;min-height:0}
+.c.k .q .t{overflow:hidden;max-height:100%;overflow-wrap:break-word}
+.c.k .q.star{font-size:calc(var(--cs)*.42);color:var(--red)}
+.c.k .q+.q{border-top:1px solid var(--clueink)}
+.c.k.v{flex-direction:row}
+.c.k.v .q{flex:1 1 0;min-width:0}
+.c.k.v .q+.q{border-top:0;border-left:1px solid var(--clueink)}
+.c.k .q.on{background:var(--cur);color:#111}
+.ar{position:absolute;width:0;height:0;z-index:2;pointer-events:none}
+.ar.A{border-top:calc(var(--cs)*.09) solid transparent;border-bottom:calc(var(--cs)*.09) solid transparent;border-left:calc(var(--cs)*.13) solid var(--ink);right:calc(var(--cs)*-.13)}
+.ar.D{border-left:calc(var(--cs)*.09) solid transparent;border-right:calc(var(--cs)*.09) solid transparent;border-top:calc(var(--cs)*.13) solid var(--ink);bottom:calc(var(--cs)*-.13)}
+.ar.RD{border-left:calc(var(--cs)*.09) solid transparent;border-right:calc(var(--cs)*.09) solid transparent;border-top:calc(var(--cs)*.13) solid var(--ink);right:calc(var(--cs)*-.2)}
+.ar.RD::before,.ar.DR::before{content:'';position:absolute;background:var(--ink)}
+.ar.RD::before{width:calc(var(--cs)*.11);height:2px;left:calc(var(--cs)*-.2);top:calc(var(--cs)*-.14)}
+.ar.DR{border-top:calc(var(--cs)*.09) solid transparent;border-bottom:calc(var(--cs)*.09) solid transparent;border-left:calc(var(--cs)*.13) solid var(--ink);bottom:calc(var(--cs)*-.2)}
+.ar.DR::before{height:calc(var(--cs)*.11);width:2px;left:calc(var(--cs)*-.15);top:calc(var(--cs)*-.2)}
+.c.l{cursor:pointer;display:flex;align-items:center;justify-content:center;font:700 calc(var(--cs)*.58)/1 Archivo,sans-serif;text-transform:uppercase}
+.c.l.hl{background:var(--hl)}
+.c.l.cur{background:var(--cur);color:#111}
+.c.l.bad{background:var(--bad)}
+.c.l.rev{color:var(--red)}
+.c.l.ok{color:var(--good)}
+.img{position:absolute;border:2px dashed var(--line);background:var(--soft);display:flex;align-items:center;justify-content:center;font:800 18px Archivo,sans-serif;color:var(--dead);flex-direction:column;gap:6px;text-align:center;padding:8px}
+.img img{max-width:100%;max-height:100%;object-fit:cover;position:absolute;inset:0;width:100%;height:100%}
+.img label{font:600 14px Archivo,sans-serif;cursor:pointer;text-decoration:underline;z-index:1}
+aside{display:flex;flex-direction:column;gap:14px;padding-top:8px}
+aside h2{margin:0;font:800 20px/1.1 Archivo,sans-serif}
+.stat{display:flex;gap:18px;flex-wrap:wrap}
+.stat div{font:800 34px/1 Archivo,sans-serif}
+.stat span{display:block;font:500 14px Archivo,sans-serif;color:var(--dead);margin-top:4px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns button{background:var(--soft);color:var(--ink);border-color:var(--soft)}
+.btns button.main{background:var(--ink);color:var(--bg);grid-column:1/-1}
+.btns button.warn{color:var(--red)}
+.msg{min-height:24px;font-weight:700}
+.msg.win{color:var(--good);font-size:20px}
+.help{font-size:14px;color:var(--dead);line-height:1.45}
+.help p{margin:0 0 6px}
+#kb{position:fixed;left:-100px;top:0;width:10px;height:10px;opacity:0;font-size:16px}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
+.dlg.show{display:flex}
+.dlg div{background:var(--bg);border-radius:12px;padding:20px;max-width:360px}
+.dlg p{margin:0 0 14px}
+.dlg button{background:var(--soft);color:var(--ink);margin-right:8px}
+.dlg button.go{background:var(--red);color:#fff}
+.grid canvas.ink{position:absolute;left:0;top:0;z-index:4;pointer-events:none;touch-action:pan-x pan-y pinch-zoom}
+body.pen .grid canvas.ink{pointer-events:auto}
+body.pen .c.l.inked{align-items:flex-end;justify-content:flex-end;padding:0 2px 1px 0;font:700 calc(var(--cs)*.2)/1 Archivo,sans-serif;color:var(--dead)}
+body.pen.norec .c.l.inked{color:transparent}
+body.pen .c.l.inked.bad{color:var(--red)}
+.pentools{display:none;gap:6px;flex:none;margin-left:auto}
+body.pen .pentools{display:flex}
+.pentools button{min-height:40px;padding:0 10px;background:var(--soft);color:var(--ink);font-size:15px}
+.pentools button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pentools button.main{background:var(--red);color:#fff}
+.mode{display:inline-flex;align-items:center;gap:6px;color:#fff;font-weight:600}
+.setting{display:flex;gap:8px;align-items:center;font-size:14px}
+@media(max-height:900px){header{padding:8px max(12px,3vw)}h1{font-size:26px}}
+.fs{display:none}
+@media(max-width:1000px){header{padding:8px 12px;gap:8px}h1{font-size:24px}.tools{gap:6px}.tools select,.tools button,.file{min-height:40px;font-size:15px;padding:0 10px}#pick{max-width:250px}.ml{display:none}.fl{display:none}.fs{display:inline}main{padding-top:6px}}
+
+#menu,.closeMenu,.file.alt{display:none}
+.file.alt{background:var(--soft);color:var(--ink)}
+body.pen .pentools,body.tab .pentools{display:flex}
+body:not(.pen) #undo,body:not(.pen) #eraser{display:none}
+body:not(.tab):not(.pen) .pentools{display:none}
+body.tab header{padding:6px 10px;gap:6px;flex-wrap:nowrap}
+body.tab h1{font-size:22px;flex:none}
+body.tab .tools{flex-wrap:nowrap;gap:6px}
+body.tab .tools select,body.tab .tools button{min-height:38px;font-size:15px;padding:0 9px}
+body.tab #pick{max-width:min(260px,34vw)}
+body.tab .ml,body.tab header .file{display:none}
+body.tab .file.alt{display:inline-flex}
+body.tab main{display:block;padding:4px 8px 0;max-width:none}
+body.tab .bar{min-height:46px;padding:3px 0 5px}
+body.tab .bar .txt{font-size:20px}
+body.tab .wrap{overflow:visible;padding:0;display:flex;justify-content:center}
+body.tab:not(.side) #menu{display:inline-flex}
+body.tab:not(.side) aside{position:fixed;top:0;right:0;bottom:0;width:min(340px,92vw);background:var(--bg);z-index:8;padding:16px;overflow:auto;box-shadow:-8px 0 24px rgba(0,0,0,.25);transform:translateX(105%);transition:transform .2s}
+body.tab.menu:not(.side) aside{transform:none}
+body.tab:not(.side) .closeMenu{display:inline-flex;align-self:flex-end;background:var(--soft);color:var(--ink)}
+body.tab.side header{display:none}
+body.tab.side aside>*{flex-shrink:0}
+body.tab.side aside .tools .file,body.tab.side #check2{display:none}
+body.tab.side:not(.pen) .bar .pentools{display:none}
+body.tab.side main{display:grid;grid-template-columns:auto 320px;gap:18px;justify-content:center;padding:6px 8px 0}
+body.tab.side aside{padding-top:0;gap:10px;max-height:calc(100dvh - 10px);overflow:auto}
+body.tab.side aside .tools{background:var(--red);border-radius:10px;padding:6px;flex-wrap:wrap}
+body.tab.side aside .tools #pick{max-width:none;flex:1}
+body.tab.side .bar{position:static;flex-wrap:wrap;min-height:0;padding:0}
+body.tab.side .bar .pentools{margin-left:0;width:100%}
+body.tab.side .bar .pentools button{flex:1}
+.img .cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);color:#fff;font:700 calc(var(--cs)*.32)/1.2 Archivo,sans-serif;padding:4px 6px;z-index:1;text-align:left}
+.img .cap .tt{display:block;font:600 calc(var(--cs)*.26)/1.25 Archivo,sans-serif;margin:2px 0}
+.img .cap small{display:block;font:500 calc(var(--cs)*.2)/1.2 Archivo,sans-serif;opacity:.85}
+.img.has label{display:none}
+@media(prefers-reduced-motion:no-preference){.c.l{transition:background .12s}}
+</style>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Integrame">
+<meta name="application-name" content="Integrame">
+<meta name="theme-color" content="#d7262e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+</head>
+<body>
+<header>
+  <h1>Integrame</h1>
+  <div class="tools">
+    <button id="prev" aria-label="Integrama anterioară">‹</button>
+    <select id="pick" aria-label="Alege integrama"></select>
+    <button id="next" aria-label="Integrama următoare">›</button>
+    <label class="mode"><span class="ml">Scriu cu</span> <select id="mode" aria-label="Cum completezi"><option value="kb">⌨ tastatura</option><option value="pen">✎ creionul</option></select></label>
+    <label class="file" title="Încarcă integramă (.json)"><span class="fl">Încarcă integramă (.json)</span><span class="fs">Încarcă .json</span><input type="file" id="load" accept=".json,application/json"></label>
+    <button id="menu" aria-label="Meniu" aria-expanded="false">☰</button>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="bar" aria-live="polite"><span class="dir" id="bdir">→</span><span class="txt" id="btxt">Alege o căsuță</span><span class="len" id="blen"></span>
+      <span class="pentools"><button id="undo" title="Anulează ultima trăsătură">↶</button><button id="eraser" aria-pressed="false">Radieră</button><button class="main" id="check2">Verifică</button></span></div>
+    <div class="wrap"><div class="grid" id="grid"></div></div>
+  </section>
+  <aside id="aside">
+    <button id="closeMenu" class="closeMenu" aria-label="Închide meniul">✕</button>
+    <div class="stat"><div id="pct">0%<span>completat</span></div><div id="time">0:00<span>timp</span></div></div>
+    <div class="msg" id="msg"></div>
+    <div class="btns">
+      <button class="main" id="check">Verifică</button>
+      <button id="revL">Arată litera</button>
+      <button id="revW">Arată cuvântul</button>
+      <button id="clr">Golește cuvântul</button>
+      <button class="warn" id="revA">Arată soluția</button>
+      <button class="warn" id="reset">Ia de la capăt</button>
+    </div>
+    <label class="setting" id="recset"><input type="checkbox" id="showrec" checked> Arată literele recunoscute (în colț)</label>
+    <label class="file alt">Încarcă integramă (.json)<input type="file" id="load2" accept=".json,application/json"></label>
+    <div class="help">
+      <p>Apasă pe o căsuță și scrie. Apasă din nou pe aceeași căsuță sau pe Spațiu ca să schimbi direcția.</p>
+      <p>Săgețile mută cursorul. Spațiu schimbă orientarea și rămâne pe aceeași căsuță, cu aceeași literă. Backspace șterge. Diacriticele se scriu fără semne (Ș devine S).</p>
+      <p>Cu creionul: scrie câte o literă mare de tipar în fiecare căsuță. Atinge cu degetul o căsuță ca să vezi definiția. Mâzgălește peste o literă ca s-o ștergi, sau folosește Radiera. Literele recunoscute apar mici, în colț.</p>
+      <p>Apasă pe o definiție ca să sari la cuvântul ei. Progresul se păstrează în acest browser.</p>
+    </div>
+  </aside>
+</main>
+<input id="kb" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tastatură">
+<div class="dlg" id="dlg"><div><p id="dq"></p><button class="go" id="dyes">Da</button><button id="dno">Nu</button></div></div>
+<script>
+{
+const BUILTIN = [];
+const $ = id => document.getElementById(id);
+const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let puzzles = BUILTIN.slice();
+const extra = store.get('integrame:extra') || [];
+for (const p of extra) if (!puzzles.some(q => q.id === p.id)) puzzles.push(p);
+let P, cells, words, fill, marks, ink, mode = 'kb', sel = null, dir = 'A', t0 = 0, elapsed = 0, timer, done = false;
+
+const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const isL = (r,c) => r>=0 && c>=0 && r<P.H && c<P.W && /[A-Z]/.test(P.grid[r][c]);
+const key = () => 'integrame:' + P.id;
+
+function fillPick(){
+  $('pick').innerHTML = puzzles.map((p,i)=>{ const s = store.get('integrame:'+p.id); const tag = s&&s.done ? ' ✓' : (s&&s.fill&&s.fill.some(r=>r.some(Boolean)) ? ' …' : '');
+    return `<option value="${i}">${esc(p.name)}${tag}</option>`; }).join('');
+}
+function start(i){
+  P = puzzles[i]; $('pick').value = i;
+  const s = store.get(key()) || {};
+  fill = s.fill || P.grid.map(r => [...r].map(()=>''));
+  marks = s.marks || P.grid.map(r => [...r].map(()=>''));
+  elapsed = s.elapsed || 0; done = !!s.done;
+  ink = store.get(key()+':ink') || {}; undoStack.length = 0;
+  words = P.entries.map((e,k) => {
+    const dr = e.dir==='D'?1:0, dc = e.dir==='A'?1:0, cs = [];
+    const sr = e.sr ?? e.r+dr, sc = e.sc ?? e.c+dc;
+    for (let n=0;n<e.word.length;n++) cs.push([sr+dr*n, sc+dc*n]);
+    return {...e, k, cs};
+  });
+  build(); sel = null;
+  const first = words.find(w=>w.dir==='A') || words[0];
+  if (first) select(first.cs[0][0], first.cs[0][1], first.dir);
+  store.set('integrame:last', P.id);
+  tick(); clearInterval(timer); t0 = Date.now(); timer = setInterval(tick, 1000);
+  $('msg').textContent = done ? 'Integramă rezolvată!' : ''; $('msg').className = 'msg' + (done?' win':'');
+}
+function save(){ store.set(key(), {fill, marks, elapsed: curElapsed(), done}); store.set(key()+':ink', ink); }
+function curElapsed(){ return done ? elapsed : elapsed + Math.floor((Date.now()-t0)/1000); }
+function tick(){
+  const s = curElapsed(); $('time').firstChild.textContent = Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+}
+function build(){
+  const g = $('grid'); g.style.setProperty('--W', P.W);
+  const byCell = {};
+  for (const w of words) (byCell[w.r+','+w.c] ||= []).push(w);
+  let html = '';
+  for (let r=0;r<P.H;r++) for (let c=0;c<P.W;c++){
+    const ch = P.grid[r][c];
+    if (ch==='@'){ html += '<div class="c" style="visibility:hidden"></div>'; continue; }
+    if (ch==='#'){
+      const right = w => ['A','RD'].includes(w.arrow||w.dir);
+      const ws = (byCell[r+','+c]||[]).sort((a,b)=>right(b)-right(a));
+      const bots = ws.filter(w=>!right(w));
+      // two definitions that both start below the cell: split it left/right so each arrow touches its answer
+      const vsplit = ws.length===2 && bots.length===2;
+      if (vsplit) ws.sort((a,b)=>((a.arrow||a.dir)==='DR')-((b.arrow||b.dir)==='DR'));
+      // each arrow sits inside its own definition, so it touches both the definition and the first answer cell
+      html += `<div class="c k${ws.length?'':' dead'}${vsplit?' v':''}" data-r="${r}" data-c="${c}">` +
+        ws.map(w=>{ const k = w.arrow||w.dir, star = w.clue==='★';
+          const ar = right(w) ? `<span class="ar ${k}" style="top:calc(50% - var(--cs)*.09)"></span>` : `<span class="ar ${k}" style="left:calc(50% - var(--cs)*.09)"></span>`;
+          return `<div class="q${star?' star':''}" data-k="${w.k}"${star?' title="Cuvânt din temă"':''}><span class="t">${esc(w.clue)}</span>${ar}</div>`; }).join('') + '</div>';
+      continue;
+    }
+    html += `<div class="c l" data-r="${r}" data-c="${c}" id="x${r}_${c}"></div>`;
+  }
+  g.innerHTML = html;
+  const cv = document.createElement('canvas'); cv.className='ink'; cv.id='ink'; g.appendChild(cv); penAttach(cv);
+  // image placeholder overlay
+  const im = []; P.grid.forEach((row,r)=>[...row].forEach((ch,c)=>{ if(ch==='@') im.push([r,c]); }));
+  if (im.length){
+    const r0=Math.min(...im.map(x=>x[0])), r1=Math.max(...im.map(x=>x[0])), c0=Math.min(...im.map(x=>x[1])), c1=Math.max(...im.map(x=>x[1]));
+    const d = document.createElement('div'); d.className='img';
+    d.style.cssText = `left:calc(var(--cs)*${c0});top:calc(var(--cs)*${r0});width:calc(var(--cs)*${c1-c0+1});height:calc(var(--cs)*${r1-r0+1})`;
+    d.innerHTML = '<span>IMAGINE</span><label>Pune o imagine<input type="file" accept="image/*" style="display:none" id="imgf"></label>';
+    g.appendChild(d);
+    const saved = store.get(key()+':img');
+    if (saved) setImg(d, saved); else if (P.image) setImg(d, P.image.src);
+    if (P.theme){ const cap = document.createElement('div'); cap.className='cap'; cap.innerHTML = `Tema: ${esc(P.theme.title)}` + (P.theme.text ? `<span class="tt">${esc(P.theme.text)}</span>` : '') + (P.image && P.image.credit ? `<small>Foto: ${esc(P.image.credit)}</small>` : ''); d.appendChild(cap); }
+    d.querySelector('#imgf').addEventListener('change', ev => {
+      const f = ev.target.files[0]; if (!f) return;
+      const rd = new FileReader(); rd.onload = () => { setImg(d, rd.result); store.set(key()+':img', rd.result); }; rd.readAsDataURL(f);
+    });
+  }
+  paint(); fit();
+}
+function setImg(d, src){ d.classList.add('has'); let i = d.querySelector('img'); if(!i){ i = document.createElement('img'); d.prepend(i);} i.src = src; i.alt = 'Imaginea integramei'; }
+function wordAt(r,c,d){ return words.find(w => w.dir===d && w.cs.some(([a,b])=>a===r&&b===c)); }
+function curWord(){ return sel && wordAt(sel[0], sel[1], dir); }
+function select(r,c,d){
+  if (d) dir = d;
+  if (!wordAt(r,c,dir)) dir = dir==='A'?'D':'A';
+  sel = [r,c]; paint(); kbFocus();
+}
+function paint(){
+  const w = curWord(), on = new Set(w ? w.cs.map(x=>x.join(',')) : []);
+  let n=0, f=0;
+  for (let r=0;r<P.H;r++) for (let c=0;c<P.W;c++){
+    if (!isL(r,c)) continue;
+    const el = $('x'+r+'_'+c); n++; if (fill[r][c]) f++;
+    el.textContent = fill[r][c];
+    el.className = 'c l' + (ink[r+','+c]&&marks[r][c]!=='rev'?' inked':'') + (on.has(r+','+c)?' hl':'') + (sel&&sel[0]===r&&sel[1]===c?' cur':'') + (marks[r][c]?' '+marks[r][c]:'');
+  }
+  document.querySelectorAll('.q').forEach(q => q.classList.toggle('on', w && +q.dataset.k===w.k));
+  $('pct').firstChild.textContent = Math.round(100*f/n)+'%';
+  if (w){ $('bdir').textContent = w.dir==='A'?'→':'↓'; $('btxt').textContent = w.clue==='★' ? `★ Cuvânt din tema: ${P.theme ? P.theme.title : ''}` : w.clue; $('blen').textContent = w.word.length+' litere'; }
+}
+function move(dr,dc){
+  if (!sel) return; let [r,c] = sel;
+  for (;;){ r+=dr; c+=dc; if (r<0||c<0||r>=P.H||c>=P.W) return; if (isL(r,c)) break; }
+  sel=[r,c]; if (!wordAt(r,c,dir)) dir = dir==='A'?'D':'A'; paint();
+}
+function next(back){
+  const w = curWord(); if (!w) return;
+  const i = w.cs.findIndex(([a,b])=>a===sel[0]&&b===sel[1]);
+  const j = i + (back?-1:1);
+  if (j>=0 && j<w.cs.length){ sel = w.cs[j].slice(); paint(); }
+}
+function type(ch){
+  if (!sel || done) return; const [r,c] = sel;
+  if (marks[r][c]==='rev') { next(); return; }
+  fill[r][c] = ch; marks[r][c] = ''; if (ink[r+','+c]){ delete ink[r+','+c]; drawInk(); } next(); paint(); save(); checkWin();
+}
+function checkWin(){
+  for (let r=0;r<P.H;r++) for (let c=0;c<P.W;c++) if (isL(r,c) && fill[r][c]!==P.grid[r][c]) return false;
+  done = true; elapsed = curElapsed() ; save(); clearInterval(timer); tick();
+  $('msg').textContent = 'Bravo! Integramă rezolvată.'; $('msg').className='msg win'; const v=$('pick').value; fillPick(); $('pick').value=v; return true;
+}
+$('grid').addEventListener('click', ev => {
+  if (ev.target.id === 'ink') return;
+  const q = ev.target.closest('.q');
+  if (q){ const w = words[+q.dataset.k]; select(w.cs[0][0], w.cs[0][1], w.dir); return; }
+  const el = ev.target.closest('.c.l'); if (!el) return;
+  const r=+el.dataset.r, c=+el.dataset.c;
+  if (sel && sel[0]===r && sel[1]===c && wordAt(r,c,dir==='A'?'D':'A')) dir = dir==='A'?'D':'A';
+  select(r,c);
+});
+$('kb').addEventListener('keydown', ev => {
+  const k = ev.key;
+  const arrows = {ArrowRight:['A',0,1], ArrowLeft:['A',0,-1], ArrowDown:['D',1,0], ArrowUp:['D',-1,0]};
+  if (arrows[k]){
+    const [d,dr,dc] = arrows[k];
+    dir=d; move(dr,dc);
+  }
+  else if (k===' '){ if (sel && wordAt(sel[0],sel[1],dir==='A'?'D':'A')){ dir = dir==='A'?'D':'A'; paint(); } }
+  else if (k==='Backspace' || k==='Delete'){
+    if (!sel || done) { ev.preventDefault(); return; } const [r,c]=sel;
+    if (fill[r][c] && marks[r][c]!=='rev'){ fill[r][c]=''; marks[r][c]=''; } else if (k==='Backspace'){ next(true); const [a,b]=sel; if (marks[a][b]!=='rev'){ fill[a][b]=''; marks[a][b]=''; } }
+    paint(); save();
+  }
+  else if (k==='Tab'){ const w=curWord(); const i=w?w.k:-1; const n=words[(i+(ev.shiftKey?-1:1)+words.length)%words.length]; select(n.cs[0][0],n.cs[0][1],n.dir); }
+  else if (k.length===1){ const ch = norm(k); if (/^[A-Z]$/.test(ch)) type(ch); else return; }
+  else return;
+  ev.preventDefault();
+});
+$('kb').addEventListener('input', ev => { const v = norm($('kb').value); $('kb').value=''; for (const ch of v) if (/[A-Z]/.test(ch)) type(ch); });
+function doCheck(){
+  if (mode==='pen') lenient();
+  let bad=0, empty=0;
+  for (let r=0;r<P.H;r++) for (let c=0;c<P.W;c++) if (isL(r,c)){
+    if (!fill[r][c]) empty++; else if (fill[r][c]!==P.grid[r][c]){ marks[r][c]='bad'; bad++; } else if (marks[r][c]!=='rev') marks[r][c]='ok';
+  }
+  paint(); save();
+  if (!checkWin()) { $('msg').className='msg'; $('msg').textContent = bad ? `${bad} ${bad===1?'literă greșită':'litere greșite'} (marcate cu roșu).` : `Totul e corect până acum. Mai sunt ${empty} căsuțe goale.`; }
+  kbFocus();
+}
+$('check').onclick = doCheck; $('check2').onclick = doCheck;
+function reveal(list){ for (const [r,c] of list){ if (fill[r][c]!==P.grid[r][c]){ fill[r][c]=P.grid[r][c]; marks[r][c]='rev'; delete ink[r+','+c]; } } drawInk(); paint(); save(); checkWin(); kbFocus(); }
+$('revL').onclick = () => sel && reveal([sel]);
+$('revW').onclick = () => { const w=curWord(); if (w) reveal(w.cs); };
+$('clr').onclick = () => { const w=curWord(); if (!w||done) return; for (const [r,c] of w.cs) if (marks[r][c]!=='rev'){ fill[r][c]=''; marks[r][c]=''; delete ink[r+','+c]; } drawInk(); paint(); save(); kbFocus(); };
+function ask(q, fn){ $('dq').textContent=q; $('dlg').classList.add('show'); $('dyes').onclick=()=>{ $('dlg').classList.remove('show'); fn(); }; $('dno').onclick=()=>$('dlg').classList.remove('show'); $('dyes').focus(); }
+$('revA').onclick = () => ask('Arăți toată soluția?', () => { const all=[]; for (let r=0;r<P.H;r++) for (let c=0;c<P.W;c++) if (isL(r,c)) all.push([r,c]); reveal(all); });
+$('reset').onclick = () => ask('Ștergi tot ce ai completat și pornești cronometrul de la zero?', () => {
+  fill = P.grid.map(r=>[...r].map(()=>'')); marks = P.grid.map(r=>[...r].map(()=>'')); ink = {}; undoStack.length = 0; drawInk(); elapsed=0; done=false; t0=Date.now();
+  clearInterval(timer); timer=setInterval(tick,1000); $('msg').textContent=''; save(); paint();
+});
+$('pick').onchange = ev => { save(); start(+ev.target.value); };
+const step = d => { const i = +$('pick').value + d; if (i>=0 && i<puzzles.length){ save(); const v=i; fillPick(); start(v); } };
+$('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+$('load').onchange = ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const j = JSON.parse(rd.result);
+      if (!Array.isArray(j.grid) || !Array.isArray(j.entries)) throw 0;
+      const p = {id: 'f-' + (j.seed ?? '') + '-' + j.grid.join('').length + '-' + j.grid.join('').slice(0,40), name: f.name.replace(/\.json$/,''), W: j.W, H: j.H, grid: j.grid,
+        entries: j.entries.map(e => ({r:+e.r, c:+e.c, sr: e.sr==null?undefined:+e.sr, sc: e.sc==null?undefined:+e.sc, arrow: ['A','D','RD','DR'].includes(e.arrow)?e.arrow:undefined, dir: e.dir==='D'?'D':'A', word: norm(String(e.word)), clue: String(e.clue)}))};
+      let i = puzzles.findIndex(q => q.id===p.id);
+      if (i<0){ puzzles.push(p); i = puzzles.length-1; const ex = store.get('integrame:extra')||[]; ex.push(p); store.set('integrame:extra', ex); }
+      fillPick(); save(); start(i);
+    } catch(e){ $('msg').className='msg'; $('msg').textContent = 'Fișierul nu pare o integramă generată (.json).'; }
+    ev.target.value = '';
+  };
+  rd.readAsText(f);
+};
+// ---------- Pen mode: handwriting in cells, letter recognition, iPad fit ----------
+const undoStack = [];
+let eraser = false, cur = null, pendKey = null, pendT = null, MODEL = null, waiting = new Set();
+const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const PORTABLE = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh|iPad/.test(navigator.userAgent));
+document.body.classList.toggle('tab', PORTABLE);
+if (window.visualViewport) visualViewport.addEventListener('resize', () => fit());
+addEventListener('orientationchange', () => setTimeout(fit, 200));
+function kbFocus(){ if (mode === 'kb') $('kb').focus({preventScroll:true}); }
+function csz(){ return parseFloat($('grid').style.getPropertyValue('--cs')) || 40; }
+function fit(){
+  if (!P) return;
+  const vw = document.documentElement.clientWidth, vh = window.visualViewport ? Math.round(visualViewport.height) : window.innerHeight;
+  let cs;
+  if (PORTABLE){
+    // tablets and phones: the whole grid on screen at once, as large as it can be
+    // landscape with room beside the grid: everything else moves to a side panel and the grid gets the full height
+    const csSide = Math.floor((vh - 12 - 6)/P.H);
+    const side = vw - (csSide*P.W + 6) - 36 >= 300;
+    sideLayout(side);
+    if (side) cs = csSide;
+    else {
+      const hh = document.querySelector('header').offsetHeight, bh = document.querySelector('.bar').offsetHeight;
+      cs = Math.floor(Math.min((vw - 16 - 6)/P.W, (vh - hh - bh - 14 - 6)/P.H));
+    }
+    cs = Math.max(16, cs);
+  } else {
+    const pad = Math.max(16, 0.03*vw)*2;
+    const secW = vw >= 1000 ? Math.min(1240, vw) - pad - 300 - 24 : vw - pad;
+    const barH = document.querySelector('.bar').offsetHeight || 64;
+    cs = Math.floor(Math.min((secW - 6)/P.W, (vh - barH - 24 - 6)/P.H));
+    cs = Math.max(28, Math.min(60, cs));
+  }
+  const g = $('grid'); g.style.setProperty('--cs', cs + 'px');
+  shrinkClues();
+  const cv = $('ink'); if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = P.W*cs + 'px'; cv.style.height = P.H*cs + 'px';
+  cv.width = Math.round(P.W*cs*dpr); cv.height = Math.round(P.H*cs*dpr);
+  drawInk();
+}
+function sideLayout(on){
+  if (document.body.classList.contains('side') === on) return;
+  document.body.classList.toggle('side', on);
+  const bar = document.querySelector('.bar'), tools = document.querySelector('header .tools, aside .tools');
+  if (on){ const a = $('aside'); a.prepend(bar); a.prepend(tools); }
+  else { document.querySelector('header').appendChild(tools); document.querySelector('main section').prepend(bar); }
+}
+function shrinkClues(){
+  // safety net: a definition that still overflows its part of the cell gets a smaller font
+  const over = k => [...k.querySelectorAll('.q:not(.star) .t')].some(t => t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1);
+  document.querySelectorAll('.c.k').forEach(k => {
+    const qs = k.querySelectorAll('.q:not(.star)'); qs.forEach(q => { q.style.fontSize = ''; });
+    for (let f = 0.185, n = 0; n < 6 && over(k); n++){ f -= 0.012; qs.forEach(q => q.style.fontSize = `calc(var(--cs)*${f.toFixed(3)})`); }
+  });
+}
+function strokePath(ctx, pts, ox, oy, s){
+  ctx.beginPath();
+  if (pts.length === 1){ ctx.moveTo((ox+pts[0][0])*s, (oy+pts[0][1])*s); ctx.lineTo((ox+pts[0][0])*s+0.01, (oy+pts[0][1])*s); }
+  else pts.forEach(([x,y],i) => i ? ctx.lineTo((ox+x)*s, (oy+y)*s) : ctx.moveTo((ox+x)*s, (oy+y)*s));
+  ctx.stroke();
+}
+function inkColor(){ return getComputedStyle(document.body).color; }
+function drawInk(){
+  const cv = $('ink'); if (!cv || !P) return;
+  const ctx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1, cs = csz();
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = inkColor(); ctx.lineWidth = Math.max(1.6, cs*0.06);
+  for (const k in ink){ const [r,c] = k.split(',').map(Number); for (const st of ink[k]) strokePath(ctx, st, c, r, cs); }
+  if (cur && cur.pts.length){
+    ctx.strokeStyle = eraser ? 'rgba(215,38,46,.6)' : inkColor(); if (eraser) ctx.lineWidth = cs*0.3;
+    strokePath(ctx, cur.pts, 0, 0, cs);
+  }
+}
+// ---- recognizer (small CNN trained on handwriting-style capital letters) ----
+function b64f(o){ const bin = atob(o.data), n = bin.length, a = new Float32Array(n); for (let i=0;i<n;i++){ let v = bin.charCodeAt(i); if (v>127) v -= 256; a[i] = v*o.scale; } return a; }
+fetch('model.json').then(r => r.json()).then(j => { MODEL = {}; for (const k in j) MODEL[k] = b64f(j[k]); for (const k of waiting) recognize(k); waiting.clear(); }).catch(()=>{});
+function conv(x, H, W, C, w, b, O){
+  const y = new Float32Array(H*W*O), acc = new Float32Array(O);
+  for (let h=0;h<H;h++) for (let v=0;v<W;v++){
+    acc.set(b);
+    for (let ky=-1;ky<=1;ky++){ const ih=h+ky; if (ih<0||ih>=H) continue;
+      for (let kx=-1;kx<=1;kx++){ const iw=v+kx; if (iw<0||iw>=W) continue;
+        const xb=(ih*W+iw)*C, wb=((ky+1)*3+(kx+1))*C*O;
+        for (let c=0;c<C;c++){ const xv=x[xb+c]; if (!xv) continue; const wr=wb+c*O; for (let o=0;o<O;o++) acc[o]+=xv*w[wr+o]; } } }
+    const yb=(h*W+v)*O; for (let o=0;o<O;o++) y[yb+o] = acc[o] > 0 ? acc[o] : 0;
+  }
+  return y;
+}
+function pool(x, H, W, C){ const h2=H>>1, w2=W>>1, y=new Float32Array(h2*w2*C);
+  for (let h=0;h<h2;h++) for (let v=0;v<w2;v++) for (let c=0;c<C;c++){
+    let m=-1e9; for (let a=0;a<2;a++) for (let b=0;b<2;b++){ const t=x[((2*h+a)*W+2*v+b)*C+c]; if (t>m) m=t; } y[(h*w2+v)*C+c]=m; }
+  return y; }
+function dense(x, w, b, O, relu){ const y = Float32Array.from(b); const N = x.length;
+  for (let i=0;i<N;i++){ const xv=x[i]; if (!xv) continue; const r=i*O; for (let o=0;o<O;o++) y[o]+=xv*w[r+o]; }
+  if (relu) for (let o=0;o<O;o++) if (y[o]<0) y[o]=0; return y; }
+function predict(img){
+  const M = MODEL;
+  let x = pool(conv(img,28,28,1,M.c1,M.b1,16),28,28,16);
+  x = pool(conv(x,14,14,16,M.c2,M.b2,32),14,14,32);
+  x = conv(x,7,7,32,M.c3,M.b3,64);
+  x = dense(x, M.d1, M.e1, 128, true);
+  const z = dense(x, M.d2, M.e2, 26, false), mx = Math.max(...z); let s = 0;
+  const p = z.map(v => (s += Math.exp(v-mx), Math.exp(v-mx))); return p.map(v => v/s);
+}
+function raster(strokes){
+  const pts = strokes.flat(); let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for (const [x,y] of pts){ if(x<x0)x0=x; if(y<y0)y0=y; if(x>x1)x1=x; if(y>y1)y1=y; }
+  const m = Math.max(x1-x0, y1-y0, 0.05), lw = 0.1*m, S = 80/(m+lw);
+  const cw = Math.ceil((x1-x0+lw)*S)+2, ch = Math.ceil((y1-y0+lw)*S)+2;
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const ctx = cv.getContext('2d'); ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = lw*S; ctx.strokeStyle = '#000';
+  for (const st of strokes) strokePath(ctx, st, -x0+lw/2+1/S, -y0+lw/2+1/S, S);
+  const a = ctx.getImageData(0,0,cw,ch).data;
+  let r0=ch,r1=-1,c0=cw,c1=-1; const B = new Uint8Array(cw*ch);
+  for (let i=0;i<cw*ch;i++) if (a[i*4+3]>127){ B[i]=1; const r=(i/cw)|0, c=i%cw; if(r<r0)r0=r; if(r>r1)r1=r; if(c<c0)c0=c; if(c>c1)c1=c; }
+  const img = new Float32Array(28*28); if (r1<0) return img;
+  const h = r1-r0+1, w = c1-c0+1, s = 20/Math.max(h,w), th = Math.max(1,Math.round(h*s)), tw = Math.max(1,Math.round(w*s));
+  const sum = new Float32Array(th*tw), cnt = new Float32Array(th*tw);
+  for (let r=0;r<h;r++){ const ty = Math.min(th-1, Math.floor(r*th/h)); for (let c=0;c<w;c++){ const tx = Math.min(tw-1, Math.floor(c*tw/w)); const k=ty*tw+tx; sum[k]+=B[(r+r0)*cw+c+c0]; cnt[k]++; } }
+  const oy = (28-th)>>1, ox = (28-tw)>>1;
+  for (let r=0;r<th;r++) for (let c=0;c<tw;c++) img[(r+oy)*28+c+ox] = cnt[r*tw+c] ? sum[r*tw+c]/cnt[r*tw+c] : 0;
+  return img;
+}
+function probsFor(k){ return predict(raster(ink[k])); }
+function recognize(k){
+  if (!ink[k]) return;
+  if (!MODEL){ waiting.add(k); return; }
+  const [r,c] = k.split(',').map(Number);
+  if (marks[r][c]==='rev') return;
+  fill[r][c] = bestLetter(probsFor(k), P.grid[r][c]); marks[r][c] = ''; paint(); save(); checkWin();
+}
+function flushPending(){ if (pendKey){ clearTimeout(pendT); const k = pendKey; pendKey = null; recognize(k); } }
+function schedule(k){ if (pendKey && pendKey !== k) flushPending(); pendKey = k; clearTimeout(pendT); pendT = setTimeout(flushPending, 450); }
+// Mihai's rule: when the handwriting is ambiguous and the correct letter is only slightly
+// less likely than the top guess, the correct letter wins.
+const NEAR = 0.75;
+function bestLetter(p, sol){
+  const i = p.indexOf(Math.max(...p)), j = LET.indexOf(sol);
+  return (j >= 0 && p[j] >= NEAR * p[i]) ? sol : LET[i];
+}
+function lenient(){ if (MODEL) flushPending(); }
+function clearCell(r, c){ if (marks[r][c]==='rev') return; delete ink[r+','+c]; fill[r][c]=''; marks[r][c]=''; }
+function isScratch(pts){
+  if (pts.length < 8) return false;
+  let L=0, rev=0, last=0, x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for (let i=1;i<pts.length;i++){ const dx=pts[i][0]-pts[i-1][0], dy=pts[i][1]-pts[i-1][1]; L+=Math.hypot(dx,dy);
+    if (Math.abs(dx) > 0.015){ const sg = Math.sign(dx); if (last && sg!==last) rev++; last = sg; } }
+  for (const [x,y] of pts){ x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); }
+  return rev >= 5 && L > 3*((x1-x0)+(y1-y0));
+}
+function gridTap(target){
+  const q = target.closest('.q');
+  if (q){ const w = words[+q.dataset.k]; select(w.cs[0][0], w.cs[0][1], w.dir); return; }
+  const el = target.closest('.c.l'); if (!el) return;
+  const r=+el.dataset.r, c=+el.dataset.c;
+  if (sel && sel[0]===r && sel[1]===c && wordAt(r,c,dir==='A'?'D':'A')) dir = dir==='A'?'D':'A';
+  select(r,c);
+}
+function tapAt(cx, cy){ const el = document.elementsFromPoint(cx, cy).find(e => e.id !== 'ink' && e.closest && e.closest('#grid')); if (el) gridTap(el); }
+function penAttach(cv){
+  cv.addEventListener('touchstart', ev => { for (const t of ev.touches) if (t.touchType === 'stylus'){ ev.preventDefault(); return; } }, {passive:false});
+  cv.addEventListener('touchmove', ev => { if (cur) ev.preventDefault(); }, {passive:false});
+  let touch = null;
+  cv.addEventListener('pointerdown', ev => {
+    if (mode !== 'pen') return;
+    if (ev.pointerType === 'touch'){ touch = {x: ev.clientX, y: ev.clientY, id: ev.pointerId}; return; }
+    ev.preventDefault();
+    cv.setPointerCapture(ev.pointerId);
+    const b = cv.getBoundingClientRect(), cs = csz();
+    cur = {id: ev.pointerId, b, cs, cx: ev.clientX, cy: ev.clientY, pts: [[(ev.clientX-b.left)/cs, (ev.clientY-b.top)/cs]]};
+  });
+  cv.addEventListener('pointermove', ev => {
+    if (!cur || ev.pointerId !== cur.id) return;
+    const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [ev];
+    for (const e of (evs.length ? evs : [ev])){
+      const p = [(e.clientX-cur.b.left)/cur.cs, (e.clientY-cur.b.top)/cur.cs], q = cur.pts[cur.pts.length-1];
+      if (Math.hypot(p[0]-q[0], p[1]-q[1]) > 0.02) cur.pts.push(p);
+    }
+    drawInk();
+  });
+  const end = ev => {
+    if (touch && ev.pointerId === touch.id){ if (ev.type==='pointerup' && Math.hypot(ev.clientX-touch.x, ev.clientY-touch.y) < 12) tapAt(ev.clientX, ev.clientY); touch = null; return; }
+    if (!cur || ev.pointerId !== cur.id) return;
+    const st = cur; cur = null;
+    let L = 0; for (let i=1;i<st.pts.length;i++) L += Math.hypot(st.pts[i][0]-st.pts[i-1][0], st.pts[i][1]-st.pts[i-1][1]);
+    if (L < 0.12){ drawInk(); tapAt(st.cx, st.cy); return; }
+    if (done){ drawInk(); return; }
+    if (eraser){
+      const seen = new Set();
+      for (const [x,y] of st.pts){ const r=Math.floor(y), c=Math.floor(x); if (isL(r,c) && !seen.has(r+','+c)){ seen.add(r+','+c); clearCell(r,c); } }
+      drawInk(); paint(); save(); return;
+    }
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for (const [x,y] of st.pts){ x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); }
+    let r = Math.floor((y0+y1)/2), c = Math.floor((x0+x1)/2);
+    if (!isL(r,c)){ r = Math.floor(st.pts[0][1]); c = Math.floor(st.pts[0][0]); }
+    if (!isL(r,c)){ drawInk(); return; }
+    const k = r+','+c;
+    if (marks[r][c]==='rev'){ drawInk(); return; }
+    if (ink[k] && isScratch(st.pts)){ clearCell(r,c); if (pendKey===k){ clearTimeout(pendT); pendKey=null; } drawInk(); paint(); save(); return; }
+    if (pendKey && pendKey !== k) flushPending();
+    (ink[k] ||= []).push(st.pts.map(([x,y]) => [Math.round((x-c)*1000)/1000, Math.round((y-r)*1000)/1000]));
+    undoStack.push(k);
+    if (!(sel && sel[0]===r && sel[1]===c)){ sel=[r,c]; if (!wordAt(r,c,dir)) dir = dir==='A'?'D':'A'; }
+    drawInk(); paint(); schedule(k); save();
+  };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+}
+$('undo').onclick = () => {
+  while (undoStack.length){ const k = undoStack.pop(); if (!ink[k]) continue;
+    ink[k].pop(); const [r,c] = k.split(',').map(Number);
+    if (!ink[k].length){ delete ink[k]; if (marks[r][c]!=='rev'){ fill[r][c]=''; marks[r][c]=''; } } else recognize(k);
+    drawInk(); paint(); save(); return; }
+};
+$('eraser').onclick = () => { eraser = !eraser; $('eraser').setAttribute('aria-pressed', eraser); };
+function setMode(m){
+  mode = m === 'pen' ? 'pen' : 'kb'; $('mode').value = mode; store.set('integrame:mode', mode);
+  document.body.classList.toggle('pen', mode === 'pen'); $('recset').style.display = mode==='pen' ? '' : 'none';
+  if (mode === 'pen') $('kb').blur(); else kbFocus();
+  fit();
+}
+$('mode').onchange = ev => setMode(ev.target.value);
+$('showrec').onchange = ev => { document.body.classList.toggle('norec', !ev.target.checked); store.set('integrame:showrec', ev.target.checked); };
+{ const sr = store.get('integrame:showrec'); if (sr === false){ $('showrec').checked = false; document.body.classList.add('norec'); } }
+setMode(store.get('integrame:mode') || (matchMedia('(pointer: coarse)').matches ? 'pen' : 'kb'));
+addEventListener('resize', () => fit());
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => drawInk());
+
+$('menu').onclick = () => { document.body.classList.add('menu'); $('menu').setAttribute('aria-expanded','true'); };
+$('closeMenu').onclick = () => { document.body.classList.remove('menu'); $('menu').setAttribute('aria-expanded','false'); };
+$('load2').onchange = ev => $('load').onchange(ev);
+document.addEventListener('visibilitychange', () => { if (P) save(); });
+function boot(){
+  fillPick();
+  const last = store.get('integrame:last');
+  const li = puzzles.findIndex(p => p.id===last);
+  start(li>=0 ? li : 0);
+}
+$('btxt').textContent = 'Se încarcă integramele…';
+fetch('puzzles.json').then(r => { if (!r.ok) throw 0; return r.json(); })
+  .then(list => { puzzles = list.concat(puzzles); boot(); })
+  .catch(() => boot());
+}
+</script>
+</body>
+</html>
