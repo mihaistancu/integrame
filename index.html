@@ -132,6 +132,7 @@ body.tab header{display:none}
 body.tab{--top:0px}
 body.tab.app{--top:40px}
 body.tab main{padding:var(--top) 2px 0}
+body.tab:not(.side) main{min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
 body.tab.side main{padding:var(--top) 4px 0;gap:14px}
 body.tab aside>*{flex-shrink:0}
 body.tab aside .tools{background:#111318;border-radius:10px;padding:6px;flex-wrap:wrap}
@@ -186,7 +187,7 @@ body.tab:not(.side) .img .cap{z-index:5}
     <div class="wrap"><div class="grid" id="grid"></div></div>
   </section>
   <aside id="aside">
-<p class="credit" id="ver" style="margin:0 0 -8px">Versiunea 15.12 01:30</p>
+<p class="credit" id="ver" style="margin:0 0 -8px">Versiunea 15.12 01:38</p>
     <button id="closeMenu" class="closeMenu" aria-label="Închide meniul">✕</button>
     <div class="stat"><div id="pct">0%<span>completat</span></div><div id="time">0:00<span>timp</span></div></div>
     <div class="msg" id="msg"></div>

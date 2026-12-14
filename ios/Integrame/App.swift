@@ -4,6 +4,7 @@
 import UIKit
 import WebKit
 
+@main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
@@ -26,7 +27,6 @@ final class PencilWindow: UIWindow {
 
     override func sendEvent(_ event: UIEvent) {
         if event.type == .touches, let touches = event.allTouches {
-            for t in touches where t.phase == .began { plog("touch began type=\(t.type.rawValue)") }
             for t in touches where t.type == .pencil {
                 switch t.phase {
                 case .began, .moved, .ended, .cancelled: onPencil(t.phase, t, event)
@@ -69,7 +69,6 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             web.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
         ])
 
-        plog("app started")
 
         web.load(URLRequest(url: Self.home, cachePolicy: .reloadRevalidatingCacheData))
     }
@@ -82,25 +81,13 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     private func send(_ phase: String, _ points: [CGPoint]) {
         let z = web.scrollView.zoomScale
         let pts = points.map { String(format: "[%.2f,%.2f]", $0.x / z, $0.y / z) }.joined(separator: ",")
-        if phase == "move" {
-            web.evaluateJavaScript("window.nativePen && window.nativePen('move', [\(pts)])", completionHandler: nil)
-            return
-        }
-        // down/up/cancel: also report what the page saw (shown in the Mac console while testing)
-        let probe = "(function(){var p=[\(pts)][0],e=document.elementFromPoint(p[0],p[1]);" +
-            "var r=typeof window.nativePen;if(window.nativePen)window.nativePen('\(phase)',[\(pts)]);" +
-            "return JSON.stringify({fn:r,x:p[0],y:p[1],w:innerWidth,el:e?(e.id||e.className||e.tagName):null," +
-            "mode:(document.getElementById('mode')||{}).value,inked:document.querySelectorAll('.c.l.inked').length});})()"
-        web.evaluateJavaScript(probe) { result, error in
-            plog("\(phase) -> \(result ?? "nil") \(error.map { "error: \($0)" } ?? "")")
-        }
+        web.evaluateJavaScript("window.nativePen && window.nativePen('\(phase)', [\(pts)])", completionHandler: nil)
     }
 
     // one Apple Pencil touch at a time, in web view coordinates, coalesced points included
     func pencil(_ phase: UITouch.Phase, _ t: UITouch, _ event: UIEvent) {
         switch phase {
         case .began:
-            plog("pencil began")
             guard tracked == nil else { return }
             tracked = t
             send("down", [t.preciseLocation(in: web)])
@@ -122,9 +109,6 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         }
     }
 }
-
-/// temporary diagnostics: shows up in the Mac console while testing
-func plog(_ s: String) { NSLog("[pencil] %@", s) }
 
 /// WKUserContentController keeps its handlers alive; this avoids a retain cycle with the controller.
 final class WeakHandler: NSObject, WKScriptMessageHandler {

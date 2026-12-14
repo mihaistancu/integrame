@@ -6,7 +6,7 @@ natively (UIKit gesture recognizer for pencil touches only) and hands the stroke
 Puzzles and solver updates come from the website; the app itself rarely needs rebuilding.
 
 ## Build and install (Mac with Xcode)
-1. `brew install xcodegen` (once), then in this folder: `xcodegen generate` (set your team once in project.yml as DEVELOPMENT_TEAM so regenerating keeps it)
+1. `brew install xcodegen` (once), then in this folder: `xcodegen generate` (set DEVELOPMENT_TEAM in project.yml once so regenerating keeps your team)
 2. `open Integrame.xcodeproj`
 3. Target Integrame > Signing & Capabilities: tick "Automatically manage signing", Team = your Apple ID (Personal Team).
 4. Connect the iPad with a cable (first time), pick it as run destination, press Run (⌘R).
