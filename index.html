@@ -80,7 +80,7 @@ aside h2{margin:0;font:800 20px/1.1 Archivo,sans-serif}
 .dlg button.go{background:var(--red);color:#fff}
 .grid canvas.ink{position:absolute;left:0;top:0;z-index:4;pointer-events:none;touch-action:pan-x pan-y pinch-zoom}
 body.pen .grid canvas.ink{pointer-events:auto;touch-action:none}
-body.pen main{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.pen main>section{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.pen .c.l.inked{align-items:flex-end;justify-content:flex-end;padding:0 2px 1px 0;font:700 calc(var(--cs)*.2)/1 Archivo,sans-serif;color:var(--dead)}
 body.pen.norec .c.l.inked{color:transparent}
 body.pen .c.l.inked.bad{color:var(--red)}
@@ -186,6 +186,7 @@ body.tab:not(.side) .img .cap{z-index:5}
     <div class="wrap"><div class="grid" id="grid"></div></div>
   </section>
   <aside id="aside">
+    <p class="credit" style="margin:0 0 -8px">Versiunea 15.12 00:14</p>
     <button id="closeMenu" class="closeMenu" aria-label="Închide meniul">✕</button>
     <div class="stat"><div id="pct">0%<span>completat</span></div><div id="time">0:00<span>timp</span></div></div>
     <div class="msg" id="msg"></div>
@@ -206,8 +207,7 @@ body.tab:not(.side) .img .cap{z-index:5}
       <p>Cu creionul: scrie câte o literă mare de tipar în fiecare căsuță. Atinge cu degetul o căsuță ca să vezi definiția. Mâzgălește peste o literă ca s-o ștergi, sau folosește Radiera. Literele recunoscute apar mici, în colț.</p>
       <p>Apasă pe o definiție ca să sari la cuvântul ei. Progresul se păstrează în acest browser.</p>
     </div>
-  <p class="credit">Versiunea 15.12 00:06</p>
-</aside>
+  </aside>
 </main>
 <input id="kb" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tastatură">
 <div class="toast" id="toast" role="status"></div>
