@@ -21,9 +21,6 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     private static let home = URL(string: "https://mihaistancu.github.io/integrame/")!
     private var web: WKWebView!
     private let pencil = PencilRecognizer()
-    // where the page wants pencil strokes (web view coordinates); nil = nowhere (keyboard mode, menu open)
-    private var area: CGRect?
-    private var holes: [CGRect] = []
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -52,31 +49,17 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         ])
 
         pencil.delegate = self
-        pencil.accepts = { [weak self] p in
-            guard let self, let area = self.area, area.contains(p) else { return false }
-            return !self.holes.contains { $0.contains(p) }
-        }
         pencil.onStroke = { [weak self] phase, points in self?.send(phase, points) }
         web.addGestureRecognizer(pencil)
 
         web.load(URLRequest(url: Self.home, cachePolicy: .reloadRevalidatingCacheData))
     }
 
-    // page -> app: {area: {x,y,w,h} | null, holes: [{x,y,w,h}]}
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any] else { return }
-        func rect(_ any: Any?) -> CGRect? {
-            guard let d = any as? [String: Any],
-                  let x = d["x"] as? Double, let y = d["y"] as? Double,
-                  let w = d["w"] as? Double, let h = d["h"] as? Double else { return nil }
-            let z = web.scrollView.zoomScale
-            return CGRect(x: x * z, y: y * z, width: w * z, height: h * z)
-        }
-        area = rect(body["area"])
-        holes = (body["holes"] as? [Any] ?? []).compactMap(rect)
-    }
+    // the "integrame" handler only tells the page it runs inside this app; it sends nothing
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {}
 
-    // app -> page: one call per touch event, all coalesced points included, in CSS pixels
+    // app -> page: one call per touch event, all coalesced points included, in CSS pixels.
+    // Every pencil touch is passed on; the page decides whether it is a stroke on the grid.
     private func send(_ phase: String, _ points: [CGPoint]) {
         let z = web.scrollView.zoomScale
         let pts = points.map { String(format: "[%.2f,%.2f]", $0.x / z, $0.y / z) }.joined(separator: ",")
@@ -94,10 +77,9 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     }
 }
 
-/// Tracks one Apple Pencil touch at a time, only when it starts where the page asked for strokes.
-/// Fingers and palms never reach it (allowedTouchTypes = pencil), so a resting palm cannot block it.
+/// Tracks one Apple Pencil touch at a time. Fingers and palms never reach it
+/// (allowedTouchTypes = pencil), and WebKit's own recognizers can neither stop it nor be stopped by it.
 final class PencilRecognizer: UIGestureRecognizer {
-    var accepts: (CGPoint) -> Bool = { _ in false }
     var onStroke: (String, [CGPoint]) -> Void = { _, _ in }
     private var tracked: UITouch?
 
@@ -116,7 +98,7 @@ final class PencilRecognizer: UIGestureRecognizer {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         for t in touches {
-            if tracked == nil, accepts(t.location(in: view)) {
+            if tracked == nil {
                 tracked = t
                 onStroke("down", [t.preciseLocation(in: view)])
                 state = .began
@@ -145,6 +127,9 @@ final class PencilRecognizer: UIGestureRecognizer {
         tracked = nil
         state = .cancelled
     }
+
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 
     override func reset() {
         super.reset()
