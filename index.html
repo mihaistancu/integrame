@@ -80,6 +80,7 @@ aside h2{margin:0;font:800 20px/1.1 Archivo,sans-serif}
 .dlg button.go{background:var(--red);color:#fff}
 .grid canvas.ink{position:absolute;left:0;top:0;z-index:4;pointer-events:none;touch-action:pan-x pan-y pinch-zoom}
 body.pen .grid canvas.ink{pointer-events:auto;touch-action:none}
+body.pen main{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.pen .c.l.inked{align-items:flex-end;justify-content:flex-end;padding:0 2px 1px 0;font:700 calc(var(--cs)*.2)/1 Archivo,sans-serif;color:var(--dead)}
 body.pen.norec .c.l.inked{color:transparent}
 body.pen .c.l.inked.bad{color:var(--red)}
@@ -205,7 +206,8 @@ body.tab:not(.side) .img .cap{z-index:5}
       <p>Cu creionul: scrie câte o literă mare de tipar în fiecare căsuță. Atinge cu degetul o căsuță ca să vezi definiția. Mâzgălește peste o literă ca s-o ștergi, sau folosește Radiera. Literele recunoscute apar mici, în colț.</p>
       <p>Apasă pe o definiție ca să sari la cuvântul ei. Progresul se păstrează în acest browser.</p>
     </div>
-  </aside>
+  <p class="credit">Versiunea 15.12 00:06</p>
+</aside>
 </main>
 <input id="kb" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tastatură">
 <div class="toast" id="toast" role="status"></div>
@@ -585,38 +587,25 @@ function gridTap(target){
 }
 function tapAt(cx, cy){ const el = document.elementsFromPoint(cx, cy).find(e => e.id !== 'ink' && e.closest && e.closest('#grid')); if (el) gridTap(el); }
 function penAttach(cv){
-  // pen mode: the grid never scrolls or zooms, so a palm resting on the screen can't start a gesture that swallows the pencil
-  cv.addEventListener('touchstart', ev => { if (mode === 'pen') ev.preventDefault(); }, {passive:false});
-  cv.addEventListener('touchmove', ev => { if (mode === 'pen' || cur) ev.preventDefault(); }, {passive:false});
-  let touch = null, penAt = 0;
-  cv.addEventListener('pointerdown', ev => {
-    if (mode !== 'pen') return;
-    if (ev.pointerType === 'touch'){ if (!cur) touch = {x: ev.clientX, y: ev.clientY, id: ev.pointerId, t: Date.now()}; return; }
-    ev.preventDefault();
-    // a new pen stroke always wins, even if an earlier one was never closed
+  // Apple Pencil on iPad: read it from touch events (touchType 'stylus'). They keep flowing even when a palm
+  // resting on the screen makes Safari cancel the pencil's pointer events. Other pens/mice use pointer events.
+  let touch = null, penAt = 0, stylusSeen = false;
+  const begin = (id, x, y) => {
     touch = null; penAt = Date.now();
-    if (cur){ try { cv.releasePointerCapture(cur.id); } catch(e){} cur = null; }
-    try { cv.setPointerCapture(ev.pointerId); } catch(e){}
     const b = cv.getBoundingClientRect(), cs = csz();
-    cur = {id: ev.pointerId, b, cs, cx: ev.clientX, cy: ev.clientY, pts: [[(ev.clientX-b.left)/cs, (ev.clientY-b.top)/cs]]};
-  });
-  cv.addEventListener('pointermove', ev => {
-    if (!cur || ev.pointerId !== cur.id) return;
-    const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [ev];
-    for (const e of (evs.length ? evs : [ev])){
-      const p = [(e.clientX-cur.b.left)/cur.cs, (e.clientY-cur.b.top)/cur.cs], q = cur.pts[cur.pts.length-1];
+    cur = {id, b, cs, cx: x, cy: y, pts: [[(x-b.left)/cs, (y-b.top)/cs]]};
+  };
+  const move = (id, list) => {
+    if (!cur || cur.id !== id) return;
+    for (const [x, y] of list){
+      const p = [(x-cur.b.left)/cur.cs, (y-cur.b.top)/cur.cs], q = cur.pts[cur.pts.length-1];
       if (Math.hypot(p[0]-q[0], p[1]-q[1]) > 0.02) cur.pts.push(p);
     }
     drawInk();
-  });
-  const end = ev => {
-    if (touch && ev.pointerId === touch.id){
-      // a finger tap selects a cell; a resting palm (long touch, or while/just after writing) does nothing
-      if (ev.type==='pointerup' && !cur && Date.now()-touch.t < 350 && Date.now()-penAt > 800 && Math.hypot(ev.clientX-touch.x, ev.clientY-touch.y) < 12) tapAt(ev.clientX, ev.clientY);
-      touch = null; return;
-    }
-    if (ev.pointerType === 'pen') penAt = Date.now();
-    if (!cur || ev.pointerId !== cur.id) return;
+  };
+  const finish = id => {
+    if (!cur || cur.id !== id) return;
+    penAt = Date.now();
     const st = cur; cur = null;
     let L = 0; for (let i=1;i<st.pts.length;i++) L += Math.hypot(st.pts[i][0]-st.pts[i-1][0], st.pts[i][1]-st.pts[i-1][1]);
     if (L < 0.12){ drawInk(); tapAt(st.cx, st.cy); return; }
@@ -639,7 +628,41 @@ function penAttach(cv){
     if (!(sel && sel[0]===r && sel[1]===c)){ sel=[r,c]; if (!wordAt(r,c,dir)) dir = dir==='A'?'D':'A'; }
     drawInk(); paint(); schedule(k); save();
   };
-  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  const sty = ev => [...ev.changedTouches].filter(t => t.touchType === 'stylus');
+  cv.addEventListener('touchstart', ev => {
+    if (mode !== 'pen') return;
+    ev.preventDefault();
+    for (const t of sty(ev)){ stylusSeen = true; begin('t'+t.identifier, t.clientX, t.clientY); }
+  }, {passive:false});
+  cv.addEventListener('touchmove', ev => {
+    if (mode !== 'pen' && !cur) return;
+    ev.preventDefault();
+    for (const t of sty(ev)) move('t'+t.identifier, [[t.clientX, t.clientY]]);
+  }, {passive:false});
+  const tend = ev => { for (const t of sty(ev)) finish('t'+t.identifier); };
+  cv.addEventListener('touchend', tend); cv.addEventListener('touchcancel', tend);
+  cv.addEventListener('pointerdown', ev => {
+    if (mode !== 'pen') return;
+    if (ev.pointerType === 'touch'){ if (!cur) touch = {x: ev.clientX, y: ev.clientY, id: ev.pointerId, t: Date.now()}; return; }
+    ev.preventDefault();
+    if (ev.pointerType === 'pen' && stylusSeen) return;
+    try { cv.setPointerCapture(ev.pointerId); } catch(e){}
+    begin('p'+ev.pointerId, ev.clientX, ev.clientY);
+  });
+  cv.addEventListener('pointermove', ev => {
+    if (!cur || cur.id !== 'p'+ev.pointerId) return;
+    const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
+    move(cur.id, (evs.length ? evs : [ev]).map(e => [e.clientX, e.clientY]));
+  });
+  const pend = ev => {
+    if (touch && ev.pointerId === touch.id){
+      // a quick finger tap selects a cell; a resting palm (long touch, or while/just after writing) does nothing
+      if (ev.type==='pointerup' && !cur && Date.now()-touch.t < 350 && Date.now()-penAt > 800 && Math.hypot(ev.clientX-touch.x, ev.clientY-touch.y) < 12) tapAt(ev.clientX, ev.clientY);
+      touch = null; return;
+    }
+    finish('p'+ev.pointerId);
+  };
+  cv.addEventListener('pointerup', pend); cv.addEventListener('pointercancel', pend);
 }
 $('undo').onclick = () => {
   while (undoStack.length){ const k = undoStack.pop(); if (!ink[k]) continue;
