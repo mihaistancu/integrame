@@ -79,7 +79,7 @@ aside h2{margin:0;font:800 20px/1.1 Archivo,sans-serif}
 .dlg button{background:var(--soft);color:var(--ink);margin-right:8px}
 .dlg button.go{background:var(--red);color:#fff}
 .grid canvas.ink{position:absolute;left:0;top:0;z-index:4;pointer-events:none;touch-action:pan-x pan-y pinch-zoom}
-body.pen .grid canvas.ink{pointer-events:auto}
+body.pen .grid canvas.ink{pointer-events:auto;touch-action:none}
 body.pen .c.l.inked{align-items:flex-end;justify-content:flex-end;padding:0 2px 1px 0;font:700 calc(var(--cs)*.2)/1 Archivo,sans-serif;color:var(--dead)}
 body.pen.norec .c.l.inked{color:transparent}
 body.pen .c.l.inked.bad{color:var(--red)}
@@ -585,14 +585,18 @@ function gridTap(target){
 }
 function tapAt(cx, cy){ const el = document.elementsFromPoint(cx, cy).find(e => e.id !== 'ink' && e.closest && e.closest('#grid')); if (el) gridTap(el); }
 function penAttach(cv){
-  cv.addEventListener('touchstart', ev => { for (const t of ev.touches) if (t.touchType === 'stylus'){ ev.preventDefault(); return; } }, {passive:false});
-  cv.addEventListener('touchmove', ev => { if (cur) ev.preventDefault(); }, {passive:false});
-  let touch = null;
+  // pen mode: the grid never scrolls or zooms, so a palm resting on the screen can't start a gesture that swallows the pencil
+  cv.addEventListener('touchstart', ev => { if (mode === 'pen') ev.preventDefault(); }, {passive:false});
+  cv.addEventListener('touchmove', ev => { if (mode === 'pen' || cur) ev.preventDefault(); }, {passive:false});
+  let touch = null, penAt = 0;
   cv.addEventListener('pointerdown', ev => {
     if (mode !== 'pen') return;
-    if (ev.pointerType === 'touch'){ touch = {x: ev.clientX, y: ev.clientY, id: ev.pointerId}; return; }
+    if (ev.pointerType === 'touch'){ if (!cur) touch = {x: ev.clientX, y: ev.clientY, id: ev.pointerId, t: Date.now()}; return; }
     ev.preventDefault();
-    cv.setPointerCapture(ev.pointerId);
+    // a new pen stroke always wins, even if an earlier one was never closed
+    touch = null; penAt = Date.now();
+    if (cur){ try { cv.releasePointerCapture(cur.id); } catch(e){} cur = null; }
+    try { cv.setPointerCapture(ev.pointerId); } catch(e){}
     const b = cv.getBoundingClientRect(), cs = csz();
     cur = {id: ev.pointerId, b, cs, cx: ev.clientX, cy: ev.clientY, pts: [[(ev.clientX-b.left)/cs, (ev.clientY-b.top)/cs]]};
   });
@@ -606,7 +610,12 @@ function penAttach(cv){
     drawInk();
   });
   const end = ev => {
-    if (touch && ev.pointerId === touch.id){ if (ev.type==='pointerup' && Math.hypot(ev.clientX-touch.x, ev.clientY-touch.y) < 12) tapAt(ev.clientX, ev.clientY); touch = null; return; }
+    if (touch && ev.pointerId === touch.id){
+      // a finger tap selects a cell; a resting palm (long touch, or while/just after writing) does nothing
+      if (ev.type==='pointerup' && !cur && Date.now()-touch.t < 350 && Date.now()-penAt > 800 && Math.hypot(ev.clientX-touch.x, ev.clientY-touch.y) < 12) tapAt(ev.clientX, ev.clientY);
+      touch = null; return;
+    }
+    if (ev.pointerType === 'pen') penAt = Date.now();
     if (!cur || ev.pointerId !== cur.id) return;
     const st = cur; cur = null;
     let L = 0; for (let i=1;i<st.pts.length;i++) L += Math.hypot(st.pts[i][0]-st.pts[i-1][0], st.pts[i][1]-st.pts[i-1][1]);
