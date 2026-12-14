@@ -13,7 +13,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
-header{background:var(--red);color:#fff;padding:14px max(16px,4vw);display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+header{background:#111318;color:#fff;padding:14px max(16px,4vw);display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
 h1{margin:0;font:800 clamp(28px,4vw,40px)/1.05 Archivo,sans-serif}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 select,button,.file{font:600 16px Archivo,sans-serif;min-height:44px;border-radius:8px;border:2px solid transparent;padding:0 14px;cursor:pointer}
@@ -120,11 +120,15 @@ body.tab.side aside .tools .file,body.tab.side #check2{display:none}
 body.tab.side:not(.pen) .bar .pentools{display:none}
 body.tab.side main{display:grid;grid-template-columns:auto 320px;gap:18px;justify-content:center;padding:6px 8px 0}
 body.tab.side aside{padding-top:0;gap:10px;max-height:calc(100dvh - 10px);overflow:auto}
-body.tab.side aside .tools{background:var(--red);border-radius:10px;padding:6px;flex-wrap:wrap}
+body.tab.side aside .tools{background:#111318;border-radius:10px;padding:6px;flex-wrap:wrap}
 body.tab.side aside .tools #pick{max-width:none;flex:1}
-body.tab.side .bar{position:static;flex-wrap:wrap;min-height:0;padding:0}
-body.tab.side .bar .pentools{margin-left:0;width:100%}
-body.tab.side .bar .pentools button{flex:1}
+body.tab aside .bar{position:static;flex-wrap:wrap;min-height:0;padding:0}
+body.tab aside .bar .pentools{margin-left:0;width:100%}
+body.tab aside .bar .pentools button{flex:1}
+body.tab #check2{display:none}
+/* iPad home-screen app: keep the header clear of the blurred status-bar strip */
+body.tab header{padding-top:46px}
+body.tab.side aside{padding-top:40px}
 .img .cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);color:#fff;font:700 calc(var(--cs)*.32)/1.2 Archivo,sans-serif;padding:4px 6px;z-index:1;text-align:left}
 .img .cap .tt{display:block;font:600 calc(var(--cs)*.26)/1.25 Archivo,sans-serif;margin:2px 0}
 .img .cap small{display:block;font:500 calc(var(--cs)*.2)/1.2 Archivo,sans-serif;opacity:.85}
@@ -136,7 +140,7 @@ body.tab.side .bar .pentools button{flex:1}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Integrame">
 <meta name="application-name" content="Integrame">
-<meta name="theme-color" content="#d7262e">
+<meta name="theme-color" content="#111318">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
@@ -389,6 +393,8 @@ let eraser = false, cur = null, pendKey = null, pendT = null, MODEL = null, wait
 const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PORTABLE = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh|iPad/.test(navigator.userAgent));
 document.body.classList.toggle('tab', PORTABLE);
+// tablets: the definition bar (clue, length, pen tools) lives in the ☰ menu, not above the grid
+if (PORTABLE) $('closeMenu').after(document.querySelector('.bar'));
 if (window.visualViewport) visualViewport.addEventListener('resize', () => fit());
 addEventListener('orientationchange', () => setTimeout(fit, 200));
 function kbFocus(){ if (mode === 'kb') $('kb').focus({preventScroll:true}); }
@@ -405,7 +411,7 @@ function fit(){
     sideLayout(side);
     if (side) cs = csSide;
     else {
-      const hh = document.querySelector('header').offsetHeight, bh = document.querySelector('.bar').offsetHeight;
+      const hh = document.querySelector('header').offsetHeight, bh = 0;
       cs = Math.floor(Math.min((vw - 16 - 6)/P.W, (vh - hh - bh - 14 - 6)/P.H));
     }
     cs = Math.max(16, cs);
@@ -429,7 +435,7 @@ function sideLayout(on){
   document.body.classList.toggle('side', on);
   const bar = document.querySelector('.bar'), tools = document.querySelector('header .tools, aside .tools');
   if (on){ const a = $('aside'); a.prepend(bar); a.prepend(tools); }
-  else { document.querySelector('header').appendChild(tools); document.querySelector('main section').prepend(bar); }
+  else { document.querySelector('header').appendChild(tools); if (PORTABLE) $('closeMenu').after(bar); else document.querySelector('main section').prepend(bar); }
 }
 function shrinkClues(){
   // safety net: a definition that still overflows its part of the cell gets a smaller font
