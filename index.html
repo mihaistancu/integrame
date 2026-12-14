@@ -83,6 +83,10 @@ body.pen .grid canvas.ink{pointer-events:auto;touch-action:none}
 body.pen main>section{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.tab.pen,body.tab.pen main{touch-action:none;overscroll-behavior:none}
 body.tab.pen aside{touch-action:pan-y}
+/* Scribble mode: one invisible text field per letter cell; iPadOS turns the pencil handwriting into a letter */
+.si{display:none}
+body.scr .si{display:block;position:absolute;width:var(--cs);height:var(--cs);border:0;margin:0;padding:0;background:transparent;color:transparent;caret-color:transparent;font-size:max(16px,calc(var(--cs)*.5));outline:none;z-index:6;-webkit-appearance:none;appearance:none;border-radius:0;text-align:center}
+body.scr main>section{touch-action:none;-webkit-user-select:none;user-select:none}
 #dbg{position:fixed;left:4px;bottom:4px;z-index:20;background:rgba(0,0,0,.8);color:#0f0;font:11px/1.3 ui-monospace,monospace;padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre;display:none}
 body.dbg #dbg{display:block}
 body.pen .c.l.inked{align-items:flex-end;justify-content:flex-end;padding:0 2px 1px 0;font:700 calc(var(--cs)*.2)/1 Archivo,sans-serif;color:var(--dead)}
@@ -178,7 +182,7 @@ body.tab:not(.side) .img .cap{z-index:5}
     <button id="prev" aria-label="Integrama anterioară">‹</button>
     <select id="pick" aria-label="Alege integrama"></select>
     <button id="next" aria-label="Integrama următoare">›</button>
-    <label class="mode"><span class="ml">Scriu cu</span> <select id="mode" aria-label="Cum completezi"><option value="kb">⌨ tastatura</option><option value="pen">✎ creionul</option></select></label>
+    <label class="mode"><span class="ml">Scriu cu</span> <select id="mode" aria-label="Cum completezi"><option value="kb">⌨ tastatura</option><option value="pen">✎ creionul</option><option value="scr">✍ Scribble (iPad)</option></select></label>
     <label class="file" title="Încarcă integramă (.json)"><span class="fl">Încarcă integramă (.json)</span><span class="fs">Încarcă .json</span><input type="file" id="load" accept=".json,application/json"></label>
     <button id="menu" aria-label="Meniu" aria-expanded="false">☰</button>
   </div>
@@ -190,7 +194,7 @@ body.tab:not(.side) .img .cap{z-index:5}
     <div class="wrap"><div class="grid" id="grid"></div></div>
   </section>
   <aside id="aside">
-    <p class="credit" id="ver" style="margin:0 0 -8px">Versiunea 15.12 00:29</p>
+    <p class="credit" id="ver" style="margin:0 0 -8px">Versiunea 15.12 00:36</p>
     <button id="closeMenu" class="closeMenu" aria-label="Închide meniul">✕</button>
     <div class="stat"><div id="pct">0%<span>completat</span></div><div id="time">0:00<span>timp</span></div></div>
     <div class="msg" id="msg"></div>
@@ -289,6 +293,8 @@ function build(){
   }
   g.innerHTML = html;
   const cv = document.createElement('canvas'); cv.className='ink'; cv.id='ink'; g.appendChild(cv); penAttach(cv);
+  { let sh = ''; for (let r=0;r<P.H;r++) for (let c=0;c<P.W;c++) if (isL(r,c)) sh += `<input class="si" data-r="${r}" data-c="${c}" style="left:calc(var(--cs)*${c});top:calc(var(--cs)*${r})" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="Căsuța ${r+1},${c+1}">`;
+    g.insertAdjacentHTML('beforeend', sh); }
   // image placeholder overlay
   const im = []; P.grid.forEach((row,r)=>[...row].forEach((ch,c)=>{ if(ch==='@') im.push([r,c]); }));
   if (im.length){
@@ -387,6 +393,24 @@ $('kb').addEventListener('keydown', ev => {
   else return;
   ev.preventDefault();
 });
+// Scribble: letters written into a cell's text field go into the grid from that cell on
+$('grid').addEventListener('input', ev => {
+  const t = ev.target; if (!t.classList || !t.classList.contains('si')) return;
+  const v = [...norm(t.value)].filter(ch => /[A-Z]/.test(ch)); t.value = '';
+  dbg('scribble "' + v.join('') + '" @' + t.dataset.r + ',' + t.dataset.c);
+  if (!v.length) return;
+  const r = +t.dataset.r, c = +t.dataset.c;
+  if (!(sel && sel[0]===r && sel[1]===c)){ sel = [r,c]; if (!wordAt(r,c,dir)) dir = dir==='A'?'D':'A'; }
+  for (const ch of v) type(ch);
+  const n = sel && document.querySelector(`.si[data-r="${sel[0]}"][data-c="${sel[1]}"]`); if (n && n !== t) n.focus({preventScroll:true});
+});
+$('grid').addEventListener('click', ev => { const t = ev.target; if (t.classList && t.classList.contains('si')) gridTap($('x'+t.dataset.r+'_'+t.dataset.c)); });
+// a finger on a Scribble field selects the cell without opening the keyboard
+$('grid').addEventListener('touchstart', ev => {
+  const t = ev.target; if (mode !== 'scr' || !t.classList || !t.classList.contains('si')) return;
+  const ch = ev.changedTouches[0]; if (ch && ch.touchType === 'stylus') return;
+  ev.preventDefault(); gridTap($('x'+t.dataset.r+'_'+t.dataset.c));
+}, {passive:false});
 $('kb').addEventListener('input', ev => { const v = norm($('kb').value); $('kb').value=''; for (const ch of v) if (/[A-Z]/.test(ch)) type(ch); });
 function doCheck(){
   if (mode==='pen') lenient();
@@ -698,9 +722,10 @@ $('undo').onclick = () => {
 };
 $('eraser').onclick = () => { eraser = !eraser; $('eraser').setAttribute('aria-pressed', eraser); };
 function setMode(m){
-  mode = m === 'pen' ? 'pen' : 'kb'; $('mode').value = mode; store.set('integrame:mode', mode);
-  document.body.classList.toggle('pen', mode === 'pen'); $('recset').style.display = mode==='pen' ? '' : 'none';
-  if (mode === 'pen') $('kb').blur(); else kbFocus();
+  mode = m === 'pen' || m === 'scr' ? m : 'kb'; $('mode').value = mode; store.set('integrame:mode', mode);
+  document.body.classList.toggle('pen', mode === 'pen'); document.body.classList.toggle('scr', mode === 'scr');
+  if (mode !== 'scr' && document.activeElement && document.activeElement.classList.contains('si')) document.activeElement.blur(); $('recset').style.display = mode==='pen' ? '' : 'none';
+  if (mode !== 'kb') $('kb').blur(); else kbFocus();
   fit();
 }
 $('mode').onchange = ev => setMode(ev.target.value);
