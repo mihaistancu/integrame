@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Integrame de rezolvat</title>
 <meta name="claude:search" content="A Romanian arrow-word puzzle (integramă) you solve in the browser. Clues sit inside shaded grid cells with arrows; you click a cell, type letters, check your answers and reveal letters or words. Looks like a magazine puzzle page with a 15 by 20 grid and an image space in one corner. Also known as integrame, rebus, arrowword, Scandinavian crossword.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -81,6 +81,10 @@ aside h2{margin:0;font:800 20px/1.1 Archivo,sans-serif}
 .grid canvas.ink{position:absolute;left:0;top:0;z-index:4;pointer-events:none;touch-action:pan-x pan-y pinch-zoom}
 body.pen .grid canvas.ink{pointer-events:auto;touch-action:none}
 body.pen main>section{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.tab.pen,body.tab.pen main{touch-action:none;overscroll-behavior:none}
+body.tab.pen aside{touch-action:pan-y}
+#dbg{position:fixed;left:4px;bottom:4px;z-index:20;background:rgba(0,0,0,.8);color:#0f0;font:11px/1.3 ui-monospace,monospace;padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre;display:none}
+body.dbg #dbg{display:block}
 body.pen .c.l.inked{align-items:flex-end;justify-content:flex-end;padding:0 2px 1px 0;font:700 calc(var(--cs)*.2)/1 Archivo,sans-serif;color:var(--dead)}
 body.pen.norec .c.l.inked{color:transparent}
 body.pen .c.l.inked.bad{color:var(--red)}
@@ -186,7 +190,7 @@ body.tab:not(.side) .img .cap{z-index:5}
     <div class="wrap"><div class="grid" id="grid"></div></div>
   </section>
   <aside id="aside">
-    <p class="credit" id="ver" style="margin:0 0 -8px">Versiunea 15.12 00:19</p>
+    <p class="credit" id="ver" style="margin:0 0 -8px">Versiunea 15.12 00:21</p>
     <button id="closeMenu" class="closeMenu" aria-label="Închide meniul">✕</button>
     <div class="stat"><div id="pct">0%<span>completat</span></div><div id="time">0:00<span>timp</span></div></div>
     <div class="msg" id="msg"></div>
@@ -198,6 +202,7 @@ body.tab:not(.side) .img .cap{z-index:5}
       <button class="warn" id="revA">Arată soluția</button>
       <button class="warn" id="reset">Ia de la capăt</button>
     </div>
+    <label class="setting"><input type="checkbox" id="dbgset"> Depanare creion (arată evenimentele)</label>
     <label class="setting" id="recset"><input type="checkbox" id="showrec" checked> Arată literele recunoscute (în colț)</label>
     <label class="file alt">Încarcă integramă (.json)<input type="file" id="load2" accept=".json,application/json"></label>
     <p class="credit" id="credit"></p>
@@ -211,6 +216,7 @@ body.tab:not(.side) .img .cap{z-index:5}
 </main>
 <input id="kb" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tastatură">
 <div class="toast" id="toast" role="status"></div>
+<div id="dbg"></div>
 <div class="dlg" id="dlg"><div><p id="dq"></p><button class="go" id="dyes">Da</button><button id="dno">Nu</button></div></div>
 <script>
 {
@@ -429,6 +435,20 @@ const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PORTABLE = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh|iPad/.test(navigator.userAgent));
 document.body.classList.toggle('tab', PORTABLE);
 // tablets: the definition bar (clue, length, pen tools) lives in the ☰ menu, not above the grid
+// pen mode on tablets: a palm anywhere outside the menu must not start a page scroll/zoom gesture,
+// otherwise iPadOS hands the pencil to that gesture and the stroke never reaches the grid
+document.addEventListener('touchstart', ev => { if (mode === 'pen' && PORTABLE && !ev.target.closest('aside, .dlg, button, select, input, label')) ev.preventDefault(); }, {passive:false, capture:true});
+document.addEventListener('touchmove', ev => { if (mode === 'pen' && PORTABLE && !ev.target.closest('aside')) ev.preventDefault(); }, {passive:false, capture:true});
+['gesturestart','gesturechange'].forEach(t => document.addEventListener(t, ev => { if (mode === 'pen') ev.preventDefault(); }, {passive:false}));
+// on-screen event log (menu: "Depanare creion")
+const dbgLines = [];
+function dbg(s){ if (!document.body.classList.contains('dbg')) return; dbgLines.push(s); if (dbgLines.length > 14) dbgLines.shift(); $('dbg').textContent = dbgLines.join('\n'); }
+['touchstart','touchmove','touchend','touchcancel'].forEach(t => document.addEventListener(t, ev => {
+  if (t === 'touchmove' && Math.random() < 0.85) return;
+  dbg(`${t} ${[...ev.changedTouches].map(x => (x.touchType||'?')+'#'+x.identifier).join(',')} all=${ev.touches.length} on=${ev.target.id||ev.target.className||ev.target.tagName} c=${ev.cancelable?1:0}`);
+}, {capture:true, passive:true}));
+['pointerdown','pointerup','pointercancel'].forEach(t => document.addEventListener(t, ev => dbg(`${t} ${ev.pointerType}#${ev.pointerId} on=${ev.target.id||ev.target.tagName}`), {capture:true, passive:true}));
+$('dbgset').onchange = ev => document.body.classList.toggle('dbg', ev.target.checked);
 if (PORTABLE) $('closeMenu').after(document.querySelector('header .tools'), document.querySelector('.bar'));
 if (PORTABLE && (navigator.standalone || matchMedia('(display-mode: standalone)').matches)) document.body.classList.add('app');
 if (window.visualViewport) visualViewport.addEventListener('resize', () => fit());
