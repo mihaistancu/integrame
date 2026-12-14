@@ -63,7 +63,18 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     private func send(_ phase: String, _ points: [CGPoint]) {
         let z = web.scrollView.zoomScale
         let pts = points.map { String(format: "[%.2f,%.2f]", $0.x / z, $0.y / z) }.joined(separator: ",")
-        web.evaluateJavaScript("window.nativePen && window.nativePen('\(phase)', [\(pts)])", completionHandler: nil)
+        if phase == "move" {
+            web.evaluateJavaScript("window.nativePen && window.nativePen('move', [\(pts)])", completionHandler: nil)
+            return
+        }
+        // down/up/cancel: also report what the page saw (shown in the Mac console while testing)
+        let probe = "(function(){var p=[\(pts)][0],e=document.elementFromPoint(p[0],p[1]);" +
+            "var r=typeof window.nativePen;if(window.nativePen)window.nativePen('\(phase)',[\(pts)]);" +
+            "return JSON.stringify({fn:r,x:p[0],y:p[1],w:innerWidth,el:e?(e.id||e.className||e.tagName):null," +
+            "mode:(document.getElementById('mode')||{}).value,inked:document.querySelectorAll('.c.l.inked').length});})()"
+        web.evaluateJavaScript(probe) { result, error in
+            print("[pencil] \(phase) ->", result ?? "nil", error.map { "error: \($0)" } ?? "")
+        }
     }
 
     // the pencil recognizer works next to WebKit's own recognizers
@@ -97,6 +108,7 @@ final class PencilRecognizer: UIGestureRecognizer {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        print("[pencil] touchesBegan", touches.map { $0.type.rawValue }, "tracked:", tracked != nil)
         for t in touches {
             if tracked == nil {
                 tracked = t
@@ -122,6 +134,7 @@ final class PencilRecognizer: UIGestureRecognizer {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        print("[pencil] touchesCancelled")
         guard let t = tracked, touches.contains(t) else { return }
         onStroke("cancel", [t.preciseLocation(in: view)])
         tracked = nil
